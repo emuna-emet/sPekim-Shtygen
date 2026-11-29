@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הספקים</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/next.css">
+<link rel="stylesheet" href="css/v04.css">
+<link rel="stylesheet" href="css/v07.css">
+</head>
+<body>
+<script src="js/pre.js"></script>
+<div id="v16Load"><div class="v16sp"></div></div>
+
+
+<div class="head topbar">
+  <div class="head-in">
+    <div>
+      <div class="pname">[שם התוסף]</div>
+      <div class="pdate">יום א', כ"א חשון · לימוד היום</div>
+    </div>
+    <div class="sp"></div>
+    <button class="ib" id="infoBtn" title="הסבר"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+    <button class="ib" id="setupBtn" title="בניית תוכנית"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M16.5 13.5v6M13.5 16.5h6"/></svg></button>
+    <button class="ib" id="addBtn" title="הוסף לימוד"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+  <div class="tbar" id="tbar"><span>⏱</span><span id="tbarTxt"></span><span class="sp"></span><button class="linkbtn" onclick="kvStopTimer()">עצור</button></div>
+  <div class="tabs">
+    <button class="tab" data-v="sched" id="schedTab" style="display:none">לו"ז יומי</button>
+    <button class="tab on" data-v="today">ההספק היומי</button>
+    <button class="tab" data-v="cal">לוח וסיכומים</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <!-- ===== הלימוד היומי ===== -->
+  <section class="view" id="v-sched">
+    <div class="schedtop"><div id="schedHead"></div><span class="sp"></span><button class="btn" id="schedEdit">ערוך שעות</button></div>
+    <div class="schedlist" id="schedList"></div>
+    <div class="hint" style="margin-top:10px">"עכשיו" מחושב לפי השעון של המחשב. אפשר לשנות משך של כל לימוד בשדה הדקות, והשעות של כל השאר מתעדכנות לבד.</div>
+  </section>
+  <section class="view on" id="v-today">
+    <div class="list" id="list"></div>
+    <div class="legend">
+      <span>לחיצה על הריבוע:</span>
+      <span class="lg"><span class="box"></span>לא סומן</span>
+      <span class="lg"><span class="box s1"><svg viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7"/></svg></span>בוצע</span>
+      <span class="lg"><span class="box s2"></span>חלקי</span>
+      <span class="lg"><span class="box s3"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></span>לא בוצע</span>
+      <span>· גרור את <b>⋮⋮</b> כדי לשנות סדר</span>
+    </div>
+  </section>
+
+  <!-- ===== לוח וסיכומים ===== -->
+  <section class="view" id="v-cal">
+    <div class="calhead">
+      <b style="font-size:17px">חשון</b>
+      <span class="sp"></span>
+      <select id="calHabit" class="btn"></select>
+    </div>
+    <div class="cal" id="cal"></div>
+    <h3 class="sec">כל הסיכומים</h3>
+    <div class="prev" id="allSums"></div>
+    <h3 class="sec">סיכום חודשי – מה כדאי לעשות</h3>
+    <div class="monthsum" id="monthSum"></div>
+  </section>
+</div>
+
+<!-- ===== חלון סיכום ===== -->
+<div class="ov" id="sumOv"><div class="modal">
+  <div class="mh"><b id="sumTitle">סיכום</b><span class="sp"></span>
+    <span class="toggle">קשר להערה במיקום בספר <button class="sw on" id="linkSw"></button></span>
+    <button class="ib" data-close="sumOv"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="mb" id="sumBody">
+    <div class="cal mini" id="miniCal"></div>
+    <h3 class="sec" style="margin-top:14px">סיכומים קודמים</h3>
+    <div class="prev" id="prevSums"></div>
+    <div class="today-lbl">היום · כ"א חשון <span class="linkref" id="linkRef">יקושר להערה: ברכות כח ע"ב</span></div>
+    <textarea id="sumText" placeholder="כתוב כאן את הסיכום שלך..."></textarea>
+    <div class="saved" id="saved">נשמר אוטומטית</div>
+  </div>
+  <div class="mf">
+    <button class="btn" id="toWord">שלח לוורד אוצריא</button>
+    <span class="sp"></span>
+    <button class="btn pri" id="approve">אשר סיכום</button>
+  </div>
+</div></div>
+
+<!-- ===== חלון הסבר (i) ===== -->
+<div class="ov" id="infoOv"><div class="modal">
+  <div class="mh"><b>אין דבר כזה יהודי בלי הספקים</b><span class="sp"></span><button class="ib" data-close="infoOv"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb">
+    <p style="line-height:1.7;margin-top:0">שיטת המעקב מבוססת על דברי ה"מכתב מאליהו" בעניין נקודת הבחירה: המלחמה האמיתית היא במקום שבו האדם עומד עכשיו – לא לקפוץ למקום גבוה מעל היכולת, ולא להישאר במקום נמוך.</p>
+    <div class="zone"><span class="c" style="background:var(--green)"></span><div><b>ירוק – כובש את היעד</b><br><span class="sub">90% ומעלה (ציון כבישת יעד)</span></div></div>
+    <div class="zone"><span class="c" style="background:var(--orange)"></span><div><b>כתום – בשדה הקרב</b><br><span class="sub">בין 50% ל-90%</span></div></div>
+    <div class="zone"><span class="c" style="background:var(--red)"></span><div><b>אדום – לסגת, ולהיערך מחדש לקרב</b><br><span class="sub">פחות מ-50% (ציון היערכות מחדש)</span></div></div>
+    <p class="sub" style="line-height:1.7">איך מחושב האחוז: בתחילת החודש הוא 100%. כל יום שבוצע נחשב יום שלם, חלקי – חצי יום, "לא בוצע" – אפס. האחוז = מה שבוצע + הימים שעוד נשארו, חלקי היעד החודשי. ימי שישי ושבת לא נספרים, אלא אם בחרת בהם.</p>
+    <div class="itplan" id="pctOpt" style="margin-top:12px"></div>
+    <div class="src">מקור: [יושלם – מראה מקום מדויק ב"מכתב מאליהו"]</div>
+  </div>
+</div></div>
+
+<!-- ===== חלון הוספת לימוד ===== -->
+<div class="ov" id="addOv"><div class="modal">
+  <div class="mh"><b>הוספת לימוד</b><span class="sp"></span><button class="ib" data-close="addOv"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb">
+    <div class="f"><label class="l">קטגוריה</label>
+      <div class="seg" id="catSeg"></div></div>
+    <div class="f"><label class="l">ספר</label>
+      <select id="bookSel"></select>
+      <input type="text" id="otherBook" placeholder="שם הספר (אחר)" style="display:none;margin-top:6px">
+      <div class="hint" id="bookHint"></div></div>
+    <div class="f"><label class="l">חלוקת ההספק</label>
+      <div class="seg" id="quotaSeg"></div>
+      <div class="hint" id="quotaHint"></div></div>
+    <div class="f" id="timeF" style="display:none"><label class="l">זמן ליום (דקות)</label>
+      <input type="number" id="mins" value="20" min="1"></div>
+    <div class="f"><label class="l">ימי לימוד</label>
+      <div class="days" id="days"></div>
+      <div class="hint">שישי ושבת אינם מסומנים כברירת מחדל – אפשר לסמן אותם.</div></div>
+    <div class="f"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="outside"> לומד מחוץ לתוכנה (מספר מודפס – רק סימון וסיכום)</label></div>
+  </div>
+  <div class="mf"><span class="sp"></span><button class="btn" data-close="addOv">ביטול</button><button class="btn pri" id="addSave">הוסף לרשימה</button></div>
+</div></div>
+
+<!-- ===== קורא אוצריא (הדגמה) ===== -->
+<div class="reader" id="reader">
+  <div class="rbar">
+    <button class="ib" id="rBack" title="חזרה"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <div class="timer" id="timer" title="זמן לימוד שנותר">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M10 2h4"/><path class="hand" d="M12 13V8.5"/></svg>
+      <span id="tm">00:00</span>
+    </div>
+    <div class="rtitle"><b id="rBook">ספר</b><span id="rSub"></span></div>
+    <span style="width:120px"></span>
+  </div>
+  <div class="rtext" id="rText"></div>
+  
+</div>
+
+<div class="timeup" id="timeup"><div class="tu-box">
+  <span class="spark" style="top:-8px;right:20px"></span><span class="spark" style="top:30%;left:-10px;animation-delay:.3s"></span>
+  <span class="spark" style="bottom:-6px;left:30px;animation-delay:.6s"></span><span class="spark" style="top:40%;right:-10px;animation-delay:.15s"></span>
+  <div class="tu-in"><div class="tu-icon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="tu-big">אשרייך, יישר כחך!</div>
+    <div class="tu-small">תן לעצמך טפיחה על השכם, אין מישהו אחר שיעשה את זה</div></div>
+</div></div>
+
+<div class="balloons" id="balloons"></div>
+<canvas id="confetti"></canvas>
+<div class="celebrate" id="celebrate"><div class="cb"><div class="cb-in">
+  <svg class="candle" viewBox="0 0 70 96">
+    <defs>
+      <radialGradient id="gl"><stop offset="0" stop-color="#ffe9a0" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a0" stop-opacity="0"/></radialGradient>
+      <linearGradient id="wax" x1="0" x2="1"><stop offset="0" stop-color="#f3e6cf"/><stop offset=".5" stop-color="#fffaf0"/><stop offset="1" stop-color="#e6d3b3"/></linearGradient>
+      <linearGradient id="fl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e8590c"/><stop offset=".45" stop-color="#ffb52e"/><stop offset="1" stop-color="#fff3b0"/></linearGradient>
+    </defs>
+    <circle class="glow" cx="35" cy="22" r="22" fill="url(#gl)"/>
+    <path class="flame" d="M35 6 C42 16,44 24,35 32 C26 24,28 16,35 6Z" fill="url(#fl)"/>
+    <line x1="35" y1="30" x2="35" y2="36" stroke="#3a2a1a" stroke-width="2"/>
+    <rect x="25" y="36" width="20" height="46" rx="3" fill="url(#wax)" stroke="#d6c09c"/>
+    <path d="M25 40 q4 6 8 0 q4 7 8 1" fill="none" stroke="#e8d8bb" stroke-width="2"/>
+    <ellipse cx="35" cy="86" rx="22" ry="5" fill="#d9a531"/><rect x="17" y="82" width="36" height="5" rx="2.5" fill="#e9bf55"/>
+  </svg>
+  <div class="wow">אשרינו, זכינו לעשות נחת רוח לה' יתברך</div>
+  <div class="l2">תן לעצמך טפיחה על השכם, אין מישהו אחר שיעשה את זה</div>
+  <button class="btn" id="closeC">סגור</button>
+</div></div></div>
+
+
+<!-- ===== בניית תוכנית ההרגלים ===== -->
+<div class="setup on" id="setup">
+  <div class="su-head">
+    <div class="su-head-in"><div><h1>בניית תוכנית ההרגלים</h1><div class="sub" id="suSub">בחר את התחומים שתרצה ללמוד בכל יום</div></div>
+      <span class="sp"></span><button class="ib" id="suClose" title="סגור"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="steps"><span class="step on" data-s="1">1 · בחירת התוכנית</span><span class="step" data-s="2">2 · סיכום ולו"ז</span></div>
+  </div>
+  <div class="su-body"><div class="su-in" id="suIn"></div></div>
+  <div class="su-foot"><div class="su-foot-in"><button class="btn" id="suBack">חזרה</button><span class="sp"></span><span class="sub" id="suCount"></span><button class="btn pri" id="suNext">המשך</button></div></div>
+</div>
+
+<!-- ===== חלון קניין אישי ===== -->
+<div class="ov" id="persOv"><div class="modal" style="width:min(460px,100%)">
+  <div class="mh"><b>קניין אישי</b><span class="sp"></span><button class="ib" data-close="persOv"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb">
+    <div class="f"><label class="l">שם הקניין</label><input type="text" id="persName" placeholder="לדוגמה: לדבר עם סבתא, ספורט, 2 נקודות טובות שקרו לי, תודה לה'"></div>
+    <div class="f"><label class="l">ימים</label><div class="days" id="persDays"></div></div>
+    <div class="hint">קניין אישי הוא הרגל שאינו קשור לספר מסוים – רק מסמנים בכל יום, ואפשר גם לסכם.</div>
+  </div>
+  <div class="mf"><span class="sp"></span><button class="btn" data-close="persOv">ביטול</button><button class="btn pri" id="persSave">הוסף</button></div>
+</div></div>
+
+
+<!-- ===== תפילה ===== -->
+<div class="ov" id="prayOv"><div class="modal">
+  <div class="mh"><b id="prayTitle">תפילה</b><span class="sp"></span><button class="ib" data-close="prayOv"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb" id="prayBody"></div>
+</div></div>
+
+<!-- ===== כרטיס קניין ===== -->
+<div class="ov" id="itemOv"><div class="modal">
+  <div class="mh"><span id="itIcon"></span><input id="itName" class="itname" title="לחץ כדי לשנות את השם"><span class="sp"></span><button class="ib" data-close="itemOv"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb">
+    <div class="itstats" id="itStats"></div>
+    <div class="itplan" id="itPlan"></div>
+    <div class="cal mini" id="itCal"></div>
+    <h3 class="sec">הסיכומים שלי</h3>
+    <div class="prev" id="itSums"></div>
+  </div>
+  <div class="mf"><button class="btn" id="itDel" style="color:var(--red)">הסר מהתוכנית</button><span class="sp"></span><button class="btn" id="itSum">סיכום להיום</button><button class="btn pri" id="itOpen">אשר שינויים</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+
+<div class="ov" id="delOv"><div class="modal" style="width:min(460px,100%)">
+  <div class="mh"><b>הסרה מהתוכנית</b><span class="sp"></span><button class="ib" data-close="delOv"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb"><p id="delTitle" style="margin:0 0 10px;font-weight:600"></p>
+    <p class="sub" style="margin:0 0 10px">כל הסיכומים שלך יישמרו, אא"כ תסמן כאן שברצונך לנקות הכל.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="delPurge"> לנקות הכל – גם את הסיכומים של הלימוד הזה (ההערות שבתוך הספר נשארות)</label></div>
+  <div class="mf"><span class="sp"></span><button class="btn" data-close="delOv">ביטול</button><button class="btn" id="delGo" style="color:var(--red);border-color:var(--red)">הסר לימוד זה</button></div>
+</div></div>
+
+<script src="js/core.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/spk.js"></script>
+<script src="js/next.js"></script>
+<script src="js/home.js"></script>
+<script src="js/luach.js"></script>
+<script src="js/v04.js"></script>
+<script src="js/v06.js"></script>
+<script src="js/v07.js"></script>
+<script src="js/v08.js"></script>
+<script src="js/v09.js"></script>
+<script src="js/v10.js"></script>
+<script src="js/v11.js"></script>
+<script src="js/v12.js"></script>
+<script src="js/v13.js"></script>
+<script src="js/v14.js"></script>
+<script src="js/v15.js"></script>
+<script src="js/v16.js"></script>
+</body>
+</html>

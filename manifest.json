@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "id": "il.haalfasi.spekim",
+  "name": "הספקים",
+  "version": "1.0.0",
+  "description": "הספקים – תוכנית לימוד יומית ומעקב הרגלים: הספקים, סימון ואחוזים לפי מכתב מאליהו, ללמוד כאן, סיכומים, לוח חודשי ושעות כולל.",
+  "author": "האלפסי",
+  "homepage": "https://github.com/emuna-emet/sPekim-Shtygen",
+  "entrypoint": "index.html",
+  "icon": "icon/icon.png",
+  "stability": "beta",
+  "minAppVersion": "0.9.98",
+  "sdkVersion": "1.x",
+  "permissions": [
+    "reader.open",
+    "reader.highlight",
+    "reader.toolbar",
+    "reader.context_menu",
+    "library.books.read",
+    "library.content.read",
+    "library.links.read",
+    "navigation.write",
+    "notifications.system",
+    "app.startup_contributions",
+    "app.run_on_startup",
+    "app.background_keep_alive",
+    "events.subscribe:reader.current_book_changed",
+    "search.fulltext.read",
+    "ui.feedback",
+    "feedback.send_email",
+    "notes.read",
+    "notes.write",
+    "calendar.read"
+  ],
+  "network": {
+    "enabled": false,
+    "allowlist": []
+  },
+  "contributes": {
+    "toolTab": {
+      "title": "הספקים",
+      "order": 310,
+      "allowOrderBeforeBuiltIns": false,
+      "defaultPinned": true,
+      "iconName": "checkbox_checked_24_regular"
+    },
+    "background": {
+      "entrypoint": "background.html"
+    },
+    "startup": {
+      "toolbarItems": [
+        {
+          "id": "kviut-main",
+          "type": "split",
+          "title": "הספקים",
+          "icon": "timer_24_regular",
+          "children": [
+            {
+              "id": "spk-run",
+              "title": "הפעל טיימר",
+              "icon": "play_24_regular"
+            },
+            {
+              "id": "spk-set",
+              "title": "הגדר זמן…",
+              "icon": "timer_24_regular"
+            },
+            {
+              "id": "spk-k",
+              "title": "נכנסתי לכולל",
+              "icon": "checkmark_24_regular"
+            },
+            {
+              "id": "kviut-open",
+              "title": "לוח חודשי",
+              "icon": "calendar_24_regular",
+              "openPlugin": true,
+              "param": "board"
+            }
+          ]
+        }
+      ],
+      "activationEvents": [
+        "app.startup",
+        "reader.current_book_changed"
+      ]
+    },
+    "publishedDataTypes": []
+  }
+}
