@@ -1,0 +1,114 @@
+/* הספקים 0.4 */
+@font-face { font-family: 'SpkNoto'; src: url('../fonts/noto-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'SpkNoto'; src: url('../fonts/noto-700.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'SpkAmatic'; src: local('Amatic SC Bold'), local('AmaticSC-Bold'), url('../fonts/AmaticSC-Bold.ttf') format('truetype'); font-weight: 700; }
+@font-face { font-family: 'SpkAbraham'; src: url('../fonts/Abraham-Regular.ttf') format('truetype'); }
+
+/* ? בתוך עיגול – בתוך טקסט הסיור */
+.nx-qic { display: inline-flex; width: 1.35em; height: 1.35em; vertical-align: -.3em; border: 1px solid var(--line); border-radius: 50%; align-items: center; justify-content: center; background: var(--card); }
+.nx-qic svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+
+/* חלון "מה מטרת התוסף?" */
+.v4why p { line-height: 1.75; margin: 0 0 10px; }
+.v4why blockquote { margin: 0 0 10px; padding: 6px 12px; border-inline-start: 3px solid var(--accent); background: var(--card); border-radius: 6px; line-height: 1.75; }
+
+/* עורך הסיכום */
+.v4tb { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius-sm, 8px) var(--radius-sm, 8px) 0 0; padding: 4px 6px; background: var(--card); position: relative; }
+.v4tb button { border: 0; background: transparent; color: var(--text); min-width: 30px; height: 28px; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer; }
+.v4tb button:hover { background: var(--chip); }
+.v4tb .sp { flex: 1; }
+.v4eye svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; vertical-align: middle; }
+.v4eye svg .glint { fill: currentColor; stroke: none; }
+.v4ed { min-height: 140px; max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 0 0 var(--radius-sm, 8px) var(--radius-sm, 8px); padding: 10px 12px; background: var(--paper); color: var(--text); line-height: 1.7; outline: none; font-size: 15px; }
+.v4ed:focus { border-color: var(--accent); }
+.v4ed:empty::before { content: attr(data-ph); color: var(--muted); }
+.v4ed blockquote, .v4sh blockquote { margin: 4px 0; padding: 4px 10px; border-inline-start: 3px solid var(--accent); background: var(--card); border-radius: 4px; }
+.v4ed ul, .v4sh ul { margin: 4px 0; padding-inline-start: 22px; }
+.v4peek { position: absolute; inset-inline-start: 18px; z-index: 5; width: min(360px, 80%); max-height: 260px; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.22); padding: 10px 12px; font-family: var(--font-main); line-height: 1.7; }
+#sumBody { position: relative; }
+.v4peek p { margin: 0 0 6px; }
+.v4pk-h { font-family: var(--font-ui); font-weight: 700; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+
+/* כרטיס סיכום – כפתור עריכה בהיר */
+.v4edit { border: 0; background: transparent; cursor: pointer; padding: 2px 4px; border-radius: 6px; color: var(--accent); filter: brightness(1.35) saturate(1.1); }
+.v4copy { border: 0; background: transparent; cursor: pointer; padding: 2px 4px; border-radius: 6px; color: var(--accent); filter: brightness(1.35) saturate(1.1); margin-inline-start: auto; }
+.v4copy svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; vertical-align: middle; }
+.v4copy:hover, .v4edit:hover { background: var(--card); }
+.v4edit svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; vertical-align: middle; }
+.v4edit:hover { background: var(--chip); }
+
+/* חגיגה */
+.v4cel { position: fixed; inset: 0; z-index: 9000; display: none; align-items: center; justify-content: center; }
+.v4cel.on { display: flex; }
+.v4dim { position: absolute; inset: 0; background: rgba(0,0,0,.22); }
+.v4white { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#v4Cv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.v4card { position: relative; z-index: 2; background: #fff; color: #1D1B20; border-radius: 18px; padding: 20px 34px 18px; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-width: min(560px, 92vw); animation: v4pop .35s ease; }
+@keyframes v4pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+.v4heart { width: 40px; height: 36px; }
+.v4heart path { fill: #E0465A; }
+.v4heart .hl { fill: none; stroke: #fff; stroke-opacity: .7; stroke-width: 1.3; stroke-linecap: round; }
+.v4h1 { font-family: 'SpkNoto', 'Noto Sans Hebrew', sans-serif; font-weight: 700; font-size: 46px; line-height: 1; color: #6750A4; margin: 2px 0 0; }
+.v4h2 { font-family: 'SpkNoto', 'Noto Sans Hebrew', sans-serif; font-weight: 700; font-size: 26px; line-height: 1.2; color: #4A3F78; margin: 0 0 6px; }
+.v4h3 { font-family: 'SpkNoto', 'Noto Sans Hebrew', sans-serif; font-weight: 700; font-size: 19px; line-height: 1.35; margin: 0 0 12px; }
+@media (prefers-reduced-motion: reduce) { .v4card { animation: none; } }
+
+/* חזרות */
+.v4rh { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
+.v4rh .sp, .v4rrow .sp { flex: 1; }
+.v4rrow { display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md, 10px); padding: 8px 10px; margin-bottom: 8px; }
+.v4rt { border: 0; background: transparent; color: var(--text); text-align: start; font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.v4rt[disabled] { cursor: default; }
+.v4rt:not([disabled]):hover b { text-decoration: underline; text-decoration-color: var(--accent); }
+.v4box { width: 26px; height: 26px; border: 1.6px solid var(--line); border-radius: 6px; background: var(--paper); cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.v4box svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.v4box.on { background: var(--accent); border-color: var(--accent); }
+.v4box.on svg { opacity: 1; }
+.v4rdel { border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
+.v4pick { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: start; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 8px 10px; margin-top: 6px; font: inherit; cursor: pointer; }
+.v4pick span:not(.sub) { grid-column: 1; color: var(--muted); font-size: 13px; }
+.v4pick .sub { grid-row: 1; grid-column: 2; margin: 0; }
+.v4pick:hover { border-color: var(--accent); }
+
+/* "איפה אני עומד" – שורה אחת ורשימה נגללת קטנה (לבן במצב בהיר, אפור במצב כהה) */
+.v4pos { position: relative; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.v4pos b { font-weight: 700; }
+.v4bk { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #1D1B20; }
+.v4dd { position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 20; width: 190px; max-height: 220px; overflow: auto; background: #fff; color: #1D1B20; border: 1px solid #d6d2dc; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }
+.v4dd button { border: 0; background: transparent; color: inherit; text-align: start; padding: 6px 10px; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer; }
+.v4dd button:hover { background: rgba(0,0,0,.06); }
+.v4dd button.cur { background: var(--accent); color: var(--color-on-primary, #fff); font-weight: 700; }
+body.dark-mode .v4dd, body.dark-mode .v4bk { background: #3a3a3d; color: #ececef; border-color: #55555a; }
+body.dark-mode .v4dd button:hover { background: rgba(255,255,255,.08); }
+
+/* 0.5 – סיור: חילוק בין הכותרת לתוכן */
+.nx-tcard .tb { margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+/* 0.5 – בדיחה יומית מתחת למאמר */
+.nx-joke { text-align: center; font-size: 12.5px; color: var(--muted); margin: -6px 0 12px; }
+.nx-quote .qt { display: inline-block; }
+/* 0.5 – כפתור הכולל בצד, בלי מסגרת ובלי רקע */
+.nx-kside { background: transparent; border: 0; box-shadow: none; padding: 0; }
+
+/* ===== 0.6 ===== */
+/* פס גלילה דק ומעוגל, כמו באוצריא */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); background-clip: content-box; }
+::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+/* רשימות נסגרות באמת */
+.v4dd[hidden], .v4peek[hidden], .v4bk[hidden] { display: none !important; }
+/* כפתור הכולל – נמוך יותר */
+.nx-kside { top: 34px; }
+/* המשפט בפתיחה – בלי לחיצה */
+.nx-quote { cursor: default; }
+/* קפיצה ליום */
+#itCal .cd[data-d]:not(.off) { cursor: pointer; }
+.v6marks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.v6mk { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 8px 4px; font: inherit; font-size: 13px; cursor: pointer; }
+.v6mk.on.m1 { background: var(--green); color: #fff; border-color: var(--green); }
+.v6mk.on.m2 { background: var(--mk-half, #E9B949); color: #1D1B20; border-color: transparent; }
+.v6mk.on.m3 { background: var(--red); color: #fff; border-color: var(--red); }
+.v6mk.on.m0 { border-color: var(--accent); }
+.mzadd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); margin-inline-start: 8px; }
