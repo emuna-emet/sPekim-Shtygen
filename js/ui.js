@@ -268,19 +268,28 @@ function timeUp(){ joy(); tu.classList.remove('hide'); tu.classList.add('show');
   setTimeout(function(){tu.classList.add('hide');},3000); setTimeout(function(){tu.classList.remove('show','hide');},3350); }
 
 /* ============ צליל ============ */
-var ac=null;
+var ac=null,audioStop=null;
+function closeUiAudio(){
+  clearTimeout(audioStop);audioStop=null;
+  if(ac){var old=ac;ac=null;old.close().catch(function(){});}
+}
 function bell(when,freq,vol){
   [[1,.55],[2,.18],[3.01,.08],[4.2,.04]].forEach(function(p){
     var o=ac.createOscillator(),g=ac.createGain(); o.type='sine'; o.frequency.value=freq*p[0];
     g.gain.setValueAtTime(.0001,when); g.gain.exponentialRampToValueAtTime(p[1]*vol,when+.015);
-    g.gain.exponentialRampToValueAtTime(.0001,when+1.4); o.connect(g); g.connect(ac.destination); o.start(when); o.stop(when+1.5);
+    g.gain.exponentialRampToValueAtTime(.0001,when+1.4); o.connect(g); g.connect(ac.destination);
+    o.onended=function(){o.disconnect();g.disconnect();};o.start(when);o.stop(when+1.5);
   });
 }
-function joy(){ try{
-  ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume();
+function joy(){ if(document.hidden)return;try{
+  clearTimeout(audioStop);
+  ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume().catch(function(){});
   var t=ac.currentTime+.05; [783.99,987.77,1174.66,1567.98].forEach(function(f,i){bell(t+i*.12,f,.28);});
   bell(t+.62,1567.98,.22); bell(t+.62,1975.53,.16);
-}catch(e){} }
+  audioStop=setTimeout(closeUiAudio,2500);
+}catch(e){closeUiAudio();} }
+document.addEventListener('visibilitychange',function(){if(document.hidden)closeUiAudio();});
+addEventListener('pagehide',closeUiAudio);
 
 /* ============ חגיגה ============ */
 var colors=['#e74c3c','#f39c12','#f4d03f','#27ae60','#3498db','#8e44ad','#16a085','#e84393'];

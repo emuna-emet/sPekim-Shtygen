@@ -402,27 +402,62 @@
   }, true);
 
   /* ---------- חגיגה ---------- */
-  var CEL = document.createElement('div'); CEL.className = 'v4cel'; CEL.innerHTML = '<div class="v4dim"></div><div class="v4white" id="v4White"></div><canvas id="v4Cv"></canvas><div class="v4card" id="v4Card"><svg class="v4heart" viewBox="0 0 24 22"><path d="M12 21s-8.5-5.3-10.6-10.2C-.1 6.2 3.1 1.5 7.2 1.5c2.2 0 3.8 1.2 4.8 2.8 1-1.6 2.6-2.8 4.8-2.8 4.1 0 7.3 4.7 5.8 9.3C20.5 15.7 12 21 12 21z"/><path class="hl" d="M6.5 5.2c-1.4.4-2.4 1.8-2.3 3.4"/></svg><div class="v4h1" id="v4H1"></div><div class="v4h2" id="v4H2"></div><div class="v4h3">תן לעצמך טפיחה על השכם, אין מישהו אחר שיעשה את זה!</div><button class="btn pri" id="v4Close">סגור</button></div>';
-  document.body.appendChild(CEL);
-  var cv = $('v4Cv'), cx = cv.getContext('2d'), W = 0, H = 0, C = [], P = [], PH = [], raf = 0, t0 = 0, lastB = 0, closeT = null;
-  function rs() { var r = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * r; cv.height = H * r; cx.setTransform(r, 0, 0, r, 0, 0); }
+  // Create the acknowledgement only when it is first shown. The canvas has no
+  // backing store until animated effects are actually requested.
+  var CEL = null, cv = null, cx = null, W = 0, H = 0, C = [], P = [], PH = [], raf = 0, t0 = 0, lastB = 0, closeT = null;
+  var reducedMotion = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function ensureCelebration() {
+    if (CEL) return;
+    CEL = document.createElement('div'); CEL.className = 'v4cel'; CEL.innerHTML = '<div class="v4dim"></div><div class="v4white" id="v4White"></div><canvas id="v4Cv"></canvas><div class="v4card" id="v4Card"><svg class="v4heart" viewBox="0 0 24 22"><path d="M12 21s-8.5-5.3-10.6-10.2C-.1 6.2 3.1 1.5 7.2 1.5c2.2 0 3.8 1.2 4.8 2.8 1-1.6 2.6-2.8 4.8-2.8 4.1 0 7.3 4.7 5.8 9.3C20.5 15.7 12 21 12 21z"/><path class="hl" d="M6.5 5.2c-1.4.4-2.4 1.8-2.3 3.4"/></svg><div class="v4h1" id="v4H1"></div><div class="v4h2" id="v4H2"></div><div class="v4h3">תן לעצמך טפיחה על השכם, אין מישהו אחר שיעשה את זה!</div><button class="btn pri" id="v4Close">סגור</button></div>';
+    document.body.appendChild(CEL);
+    cv = $('v4Cv'); cv.width = cv.height = 0;
+    $('v4Close').onclick = hideCel; CEL.querySelector('.v4dim').onclick = hideCel;
+  }
+  function rs() {
+    var r = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    cv.width = W * r; cv.height = H * r; cx = cv.getContext('2d');
+    if (cx) cx.setTransform(r, 0, 0, r, 0, 0);
+    return !!cx;
+  }
+  function releaseEffects() {
+    cancelAnimationFrame(raf); raf = 0; C = []; P = []; PH = [];
+    if (cv) cv.width = cv.height = 0;
+    cx = null; W = H = 0;
+    if (CEL) $('v4White').style.opacity = 0;
+  }
   var COL = ['#E0465A', '#F6A623', '#E9B949', '#2E9D52', '#3B82F6', '#6750A4', '#EC4899', '#14B8A6'];
   function R(a, b) { return a + Math.random() * (b - a); }
-  function hideCel() { CEL.classList.remove('on'); cancelAnimationFrame(raf); C = []; P = []; cx.clearRect(0, 0, W, H); $('v4White').style.opacity = 0; }
-  $('v4Close').onclick = hideCel; CEL.querySelector('.v4dim').onclick = hideCel;
+  function hideCel() {
+    clearTimeout(closeT); closeT = null;
+    if (CEL) CEL.classList.remove('on');
+    releaseEffects();
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) hideCel(); });
+  addEventListener('pagehide', hideCel);
+  if (reducedMotion) {
+    var motionChanged = function () { if (reducedMotion.matches) releaseEffects(); };
+    if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', motionChanged);
+    else if (reducedMotion.addListener) reducedMotion.addListener(motionChanged);
+  }
+  addEventListener('resize', function () { if (raf && cx) rs(); });
   function show(kind) {
+    if (document.hidden) return;
+    ensureCelebration(); releaseEffects();
     CEL.dataset.kind = kind === 'time' ? 'time' : 'sum';
     $('v4H1').textContent = kind === 'time' ? 'אשרייך' : 'אשרינו';
     $('v4H2').textContent = kind === 'time' ? 'יישר כחך!' : 'זכינו לעשות נחת רוח לה\' יתברך';
-    rs(); CEL.classList.add('on'); clearTimeout(closeT); closeT = setTimeout(hideCel, 7000);
+    CEL.classList.add('on'); clearTimeout(closeT); closeT = setTimeout(hideCel, 7000);
     if (V.celeb === false) return;
     try { joy(); } catch (e) {}
+    if ((reducedMotion && reducedMotion.matches) || !rs()) return;
     C = []; P = []; t0 = performance.now(); lastB = 0;
     for (var i = 0; i < 200; i++) C.push({ x: R(0, W), y: R(-H * .8, -10), vx: R(-1, 1), vy: R(1, 3), w: R(6, 11), h: R(3, 6), rot: R(0, 6), vr: R(-.25, .25), c: COL[i % COL.length] });
     PH = [[.08, .25], [.92, .3], [.12, .8], [.88, .82], [.5, .92], [.3, .15], [.72, .12]].sort(function () { return Math.random() - .5; }).slice(0, 4).map(function (z) { return [W * z[0] + R(-40, 40), H * z[1] + R(-30, 30)]; });
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
   function loop(now) {
+    raf = 0;
+    if (document.hidden || !cx || !CEL.classList.contains('on')) { releaseEffects(); return; }
     var t = now - t0, n = performance.now(), glow = 0; cx.clearRect(0, 0, W, H);
     C = C.filter(function (p) { p.vy += .04; p.vx *= .985; p.x += p.vx + Math.sin(p.rot) * .6; p.y += p.vy; p.rot += p.vr; if (p.y > H + 20) return false;
       cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.fillStyle = p.c; cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.rot * 2)) + .6); cx.restore(); return true; });
@@ -435,7 +470,7 @@
       cx.fillStyle = s; cx.fillRect(-p.r * 9, -1.5, p.r * 18, 3); cx.rotate(p.rot); cx.strokeStyle = 'rgba(255,255,255,' + o * .8 + ')'; cx.lineWidth = 1.2;
       for (var q = 0; q < 6; q++) { cx.rotate(Math.PI / 3); cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(p.r * (q % 2 ? 2.2 : 3.4), 0); cx.stroke(); } cx.restore(); return true; });
     $('v4White').style.opacity = glow;
-    if ((t < 4200 || C.length) && CEL.classList.contains('on')) raf = requestAnimationFrame(loop); else { cx.clearRect(0, 0, W, H); $('v4White').style.opacity = 0; }
+    if (t < 4200 || C.length) raf = requestAnimationFrame(loop); else releaseEffects();
   }
   window.celebrate = function (kind) { show(kind === 'time' ? 'time' : 'sum'); };
   window.timeUp = function () { show('time'); };
