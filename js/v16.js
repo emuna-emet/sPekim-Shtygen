@@ -7,8 +7,11 @@
 
   /* ---------- דף טעינה לבן עד שהתוסף מוכן ---------- */
   function unload() { var l = document.getElementById('v16Load'); if (l) { l.classList.add('out'); setTimeout(function () { l.remove(); }, 250); } }
-  if (window.KV && KV.HAS) Otzaria.on('plugin.boot', function () { setTimeout(unload, 1400); }); else setTimeout(unload, 1400);
-  setTimeout(unload, 6000);
+  Promise.all([window.kvBoot, window.kvNxBoot, window.kvHomeBoot, window.kvV4Boot, window.kvV7Boot]).then(unload).catch(function () {
+    var l = document.getElementById('v16Load'); if (!l) return;
+    l.textContent = 'לא ניתן לטעון את נתוני התוסף. סגור ופתח שוב כדי לנסות מחדש.';
+    l.setAttribute('role', 'alert'); l.style.padding = '24px';
+  });
 
   /* ---------- 1.0: חוות דעת ודיווח על בעיה – נשלח ישירות למייל של המפתח דרך מערכת המשוב של אוצריא ---------- */
   var DEV_MAIL = 'or.alfasi10@gmail.com', VER = '1.0.0';

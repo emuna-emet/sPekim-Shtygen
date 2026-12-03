@@ -28,9 +28,37 @@
   ];
   function whyFmt(x) { return esc(x).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }   // שורה חדשה = שורה חדשה, *טקסט* = מודגש
   var V = { notesSum: true, celeb: true, weekly: true, rep: [], log: [], weeklyFor: null, ashNote: false, dh: {} };
-  var vLoaded = false;
-  async function loadV() { var v = await KV.sget('v4'); if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { V[k] = v[k]; }); vLoaded = true; }
-  var svT = null; function saveV() { clearTimeout(svT); svT = setTimeout(function () { KV.sset('v4', V); }, 300); }
+  var vLoaded = false, vLoadPromise = null;
+  function loadV() {
+    if (vLoaded) return Promise.resolve();
+    if (vLoadPromise) return vLoadPromise;
+    var localDrafts = V.dh;
+    vLoadPromise = KV.sget('v4').then(function (v) {
+      if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { V[k] = v[k]; });
+      var storedDrafts = v && v.dh && typeof v.dh === 'object' ? v.dh : {};
+      vSaved = JSON.stringify(Object.assign({}, V, { dh: storedDrafts }));
+      V.dh = Object.assign({}, storedDrafts, localDrafts);
+      vLoaded = true;
+    }).finally(function () { vLoadPromise = null; });
+    return vLoadPromise;
+  }
+  var svT = null, vWrites = Promise.resolve(true), vSaved = null;
+  function flushV() {
+    clearTimeout(svT); svT = null;
+    if (!vLoaded) return loadV().then(flushV).catch(function () { return false; });
+    var snapshot = JSON.stringify(V);
+    vWrites = vWrites.catch(function () { return false; }).then(async function () {
+      if (snapshot === vSaved) return true;
+      var ok = await KV.sset('v4', JSON.parse(snapshot));
+      if (ok) vSaved = snapshot;
+      return ok;
+    });
+    return vWrites.catch(function () { return false; });
+  }
+  function saveV() {
+    clearTimeout(svT);
+    svT = setTimeout(function () { flushV().then(function (ok) { if (!ok) toast('השמירה לא הצליחה – הטיוטה עדיין פתוחה'); }); }, 300);
+  }
   window.kvNotesOff = function () { return true; };   // 0.6.3: ההערות כבר לא נכנסות לסיכומים – רק הסיכום נכנס כהערה בספר
   window.kvHL = function () { return V.hl !== false; };
 
@@ -65,10 +93,13 @@
     if (!v || !window.SPK_LUACH || !SPK_LUACH.v[v]) return null;
     return { world: 'luach', v: v, comms: (it.cfg && it.cfg.comms) || [], per: 1 };
   };
-  function luachToday(v, d) {
-    var L = SPK_LUACH, o = L.v[v], i = Math.round((new Date(iso(d) + 'T12:00') - new Date(L.from + 'T12:00')) / 864e5);
-    if (i < 0 || i >= o.days.length) return { none: 'הלוח לתאריך הזה עוד לא קיים – צריך עדכון של התוסף' };
-    var k = o.days[i]; return k < 0 ? { none: 'היום אין לימוד בלוח הזה' } : { l: o.items[k][0], t: o.items[k][1] };
+  async function luachToday(v, d) {
+    var L = SPK_LUACH, ds = iso(d);
+    if (!L.inRange(v, ds)) return { none: 'הלוח לתאריך הזה עוד לא קיים – צריך עדכון של התוסף' };
+    try {
+      var x = await L.at(v, ds);
+      return x ? { l: x[0], t: x[1] } : { none: 'היום אין לימוד בלוח הזה' };
+    } catch (e) { return { none: 'לא הצלחתי לטעון את הלוח – נסה שוב' }; }
   }
   async function refIndex(ref, bookName) {
     var r = await KV.call('library.resolveRef', { ref: ref, limit: 10 });
@@ -78,7 +109,7 @@
     return h ? { b: h.bookId, i: h.index } : (want ? { b: want.bookId, i: 0, guess: true } : null);
   }
   window.kvLuachPortion = async function (it, sp, onDate) {
-    var x = luachToday(sp.v, onDate || new Date()); if (x.none) return { error: x.none };
+    var x = await luachToday(sp.v, onDate || new Date()); if (x.none) return { error: x.none };
     var t = x.t[0], a = await refIndex(t[1], t[0]); if (!a) return { error: 'לא נמצא באוצריא: ' + t[0] };
     var z = t[2] && (t[2] !== t[1] || t[3]) ? await refIndex(t[2], t[0]) : null;
     var e = z && z.b === a.b && z.i >= a.i ? z.i : a.i;
@@ -98,13 +129,7 @@
   } catch (e) {}
 
   /* ---------- רמב"ם לפי סדר משנה תורה – מספר המדע, בלי "סדר התפילה" ---------- */
-  var RAMBAM = (function () {
-    if (!window.SPK_LUACH) return [];
-    var o = SPK_LUACH.v.rambam_1, seq = [];
-    o.days.forEach(function (k) { if (k < 0) return; var b = o.items[k][1][0][0]; if (seq.indexOf(b) < 0) seq.push(b); });
-    seq = seq.filter(function (b) { return /הלכות/.test(b); });
-    var i = seq.indexOf('משנה תורה, הלכות יסודי התורה'); return i > 0 ? seq.slice(i).concat(seq.slice(0, i)) : seq;
-  })();
+  var RAMBAM = window.SPK_LUACH ? SPK_LUACH.rambamOrder : [];
   window.kvRambamOrder = function (from) {
     if (!RAMBAM.length) return ['הלכות יסודי התורה'];
     var k = 0; if (from) { var f = nb(from).replace(/^הלכות/, ''); k = Math.max(0, RAMBAM.findIndex(function (b) { return nb(b).indexOf(f) > -1; })); }
@@ -161,8 +186,26 @@
     return d.innerHTML;
   }
   window.kvSumHtml = clean;
-  function syncTa() { ta.value = plain(ED.innerHTML); ta.dispatchEvent(new Event('input')); if (curItem) { V.dh[curItem.id] = ED.innerHTML; saveV(); } }
+  var editorDirty = false, editorTimer = null, editorComposing = false;
+  function flushEditor() {
+    clearTimeout(editorTimer); editorTimer = null;
+    if (!editorDirty) return;
+    var html = ED.innerHTML;
+    ta.value = plain(html); ta.dispatchEvent(new Event('input'));
+    if (curItem) { V.dh[curItem.id] = html; saveV(); }
+    editorDirty = false;
+  }
+  function syncTa() {
+    editorDirty = true; clearTimeout(editorTimer);
+    if (!editorComposing) editorTimer = setTimeout(flushEditor, 250);
+  }
+  window.kvSyncEditor = flushEditor;
+  window.kvFlushEditor = function () { flushEditor(); return flushV(); };
   ED.addEventListener('input', syncTa);
+  ED.addEventListener('compositionstart', function () { editorComposing = true; clearTimeout(editorTimer); });
+  ED.addEventListener('compositionend', function () { editorComposing = false; syncTa(); });
+  ED.addEventListener('blur', flushEditor);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { flushEditor(); flushV(); } });
   /* 0.9.1: בלי תיקון אוטומטי; אנטר – פסקה חדשה בכתב רגיל; Ctrl+Shift+> / < – הגדלה / הקטנה */
   ED.spellcheck = false; ED.setAttribute('autocorrect', 'off'); ED.setAttribute('autocapitalize', 'off'); ED.setAttribute('autocomplete', 'off');
   function inTag(tag) { var n = getSelection().anchorNode; while (n && n !== ED) { if (n.nodeName === tag) return true; n = n.parentNode; } return false; }
@@ -223,30 +266,74 @@
   };
   document.addEventListener('mousedown', function (e) { if (!peek.hidden && !e.target.closest('#v4Peek') && !e.target.closest('#v4Eye')) peek.hidden = true; });
 
+  var approvalBusy = false;
   var _open4 = window.openSummary;
   window.openSummary = function (it) {
+    if (approvalBusy) return;
+    flushEditor();
     _open4(it); peek.hidden = true; fsz = 3;
     if (editT) { $('approve').textContent = 'שמור שינויים'; ED.innerHTML = editT.html; }
     else { $('approve').textContent = 'אשר סיכום'; ED.innerHTML = V.dh[it.id] || esc(ta.value).replace(/\n/g, '<br>'); }
     var tl = document.querySelector('#sumOv .today-lbl'); if (tl && tl.firstChild && tl.firstChild.nodeType === 3) tl.firstChild.textContent = (editT ? 'עריכת סיכום · ' + editT.d : window._sumDate ? 'סיכום ליום ' + kvHebLabel(new Date(window._sumDate + 'T12:00')) : 'היום · ' + kvHebLabel(new Date())) + ' ';
     setTimeout(function () { ED.focus(); }, 40);
   };
-  new MutationObserver(function () { if (!SO2.classList.contains('on')) { editT = null; peek.hidden = true; setTimeout(function () { window._sumDate = null; }, 0); } }).observe(SO2, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(function () { if (!SO2.classList.contains('on')) { flushEditor(); flushV(); editT = null; peek.hidden = true; setTimeout(function () { window._sumDate = null; }, 0); } }).observe(SO2, { attributes: true, attributeFilter: ['class'] });
 
+  SO2.addEventListener('click', function (e) {
+    if (approvalBusy) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   $('approve').onclick = async function () {
+    if (approvalBusy || !curItem) return;
+    flushEditor();
     var S = kvSummaries(), it0 = curItem, html = clean(ED.innerHTML), t = plain(html);
-    if (editT) {
-      var x = (S[editT.sid] || [])[editT.sk]; if (x) { x.t = t || '(ללא טקסט)'; x.html = html; }
-      editT = null; SO2.classList.remove('on'); kvSave(); renderCal(); toast('הסיכום עודכן'); return;
+    var edit = editT, record, previous, added = false, committed = false;
+    var button = $('approve'), label = button.textContent, ref = null;
+    var forDate = window._sumDate || window.kvViewDs, nd = forDate ? new Date(forDate + 'T12:00') : new Date();
+    approvalBusy = true; button.disabled = true; button.textContent = 'שומר…'; ED.contentEditable = 'false';
+    SO2.setAttribute('aria-busy', 'true');
+    try {
+      // Persist the current draft before touching the summary collection.
+      if (!await flushV()) throw new Error('Draft was not saved');
+      if (edit) {
+        record = (S[edit.sid] || [])[edit.sk];
+        if (!record) throw new Error('Summary no longer exists');
+        previous = { t: record.t, html: record.html, hasHtml: Object.prototype.hasOwnProperty.call(record, 'html') };
+        record.t = t || '(ללא טקסט)'; record.html = html;
+      } else {
+        if (KV.HAS && V.sumToNote !== false) { try { ref = await notePlace(it0); } catch (e) { ref = null; } }
+        record = { d: kvHebLabel(nd), date: kvIso(nd), s: it0.st, t: t || '(ללא טקסט)', html: html, ref: ref };
+        (S[it0.id] = S[it0.id] || []).push(record); added = true;
+      }
+      kvSave();
+      if (!await kvFlushSave()) throw new Error('Summary was not saved');
+      committed = true;
+      drafts[it0.id] = ''; delete V.dh[it0.id];
+      var cleanup = await Promise.all([flushV(), KV.sset('drafts', drafts)]);
+      editT = null; SO2.classList.remove('on');
+      if (edit) { renderCal(); toast('הסיכום עודכן'); }
+      else celebrate('sum');
+      if (cleanup.some(function (ok) { return !ok; })) toast('הסיכום נשמר, אך ניקוי הטיוטה לא הצליח');
+      if (!edit && ref && t && KV.HAS) {
+        KV.call('notes.add', { bookId: ref.b, lineNumber: ref.i, content: 'סיכום הספקים – ' + kvHebLabel(nd) + ':\n' + t }).then(function (r) {
+          if (r && r.success) toast('הסיכום נשמר גם כהערה בספר');
+        });
+      }
+    } catch (e) {
+      if (!committed) {
+        // Retry starts from the same collection, including after a failed write.
+        if (added) { var list = S[it0.id] || [], index = list.indexOf(record); if (index >= 0) list.splice(index, 1); }
+        else if (previous) { record.t = previous.t; if (previous.hasHtml) record.html = previous.html; else delete record.html; }
+        if (added || previous) kvSave();
+        $('saved').textContent = 'השמירה לא הצליחה. הטיוטה נשארה פתוחה – אפשר לנסות שוב.';
+        toast('השמירה לא הצליחה – הטיוטה לא נמחקה');
+      } else {
+        editT = null; SO2.classList.remove('on');
+        toast('הסיכום נשמר, אך ניקוי הטיוטה לא הצליח');
+      }
+    } finally {
+      approvalBusy = false; button.disabled = false; button.textContent = label; ED.contentEditable = 'true';
+      SO2.removeAttribute('aria-busy');
     }
-    if (!it0) return;
-    var forDate = window._sumDate || window.kvViewDs; SO2.classList.remove('on'); celebrate('sum');   // יום שהשלמת אחורה – הסיכום נרשם ליום של הלימוד
-    var ref = null;
-    if (KV.HAS && V.sumToNote !== false) { try { ref = await notePlace(it0); } catch (x) { ref = null; } }
-    var nd = forDate ? new Date(forDate + 'T12:00') : new Date();
-    (S[it0.id] = S[it0.id] || []).push({ d: kvHebLabel(nd), date: kvIso(nd), s: it0.st, t: t || '(ללא טקסט)', html: html, ref: ref });
-    if (ref && t && KV.HAS) { KV.call('notes.add', { bookId: ref.b, lineNumber: ref.i, content: 'סיכום הספקים – ' + kvHebLabel(nd) + ':\n' + t }).then(function (r) { if (r && r.success) toast('הסיכום נשמר גם כהערה בספר'); }); }
-    drafts[it0.id] = ''; delete V.dh[it0.id]; saveV(); KV.sset('drafts', drafts); kvSave();
   };
 
   /* איפה לשים את הסיכום כהערה: בספר של הלימוד, במקום שבו הפסקת (0.6.3).
@@ -306,7 +393,7 @@
     toast((await copySummary(card)) ? 'הסיכום הועתק – עם העיצוב' : 'ההעתקה לא הצליחה');
   }, true);
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.v4edit'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    var b = e.target.closest && e.target.closest('.v4edit'); if (!b || approvalBusy) return; e.preventDefault(); e.stopPropagation();
     var sid = b.dataset.sid, sk = +b.dataset.sk, x = (kvSummaries()[sid] || [])[sk]; if (!x) return;
     var it = items.find(function (z) { return z.id === sid; }) || { id: sid, title: ((window.kvOpts ? kvOpts() : {}).archived || {})[sid] || 'סיכום', st: x.s };
     editT = { sid: sid, sk: sk, d: x.d || '', html: x.html || esc(x.t).replace(/\n/g, '<br>') };
@@ -446,7 +533,7 @@
   async function openMarked(b, s, e) {
     if (!KV.HAS) { toast('הפתיחה עובדת רק בתוך אוצריא'); return; }
     var ok = await KV.openAt(b, s); if (!ok) { toast('לא הצלחתי לפתוח את הספר'); return; }
-    setTimeout(async function () { try { await KV.clearOurHighlights(); await KV.highlightRange(b, s, Math.max(s, e == null ? s : e)); } catch (x) {} }, 600);
+    setTimeout(async function () { try { await KV.highlightRange(b, s, Math.max(s, e == null ? s : e)); } catch (x) {} }, 600);
   }
   window.kvOpenMarked = openMarked;
   window.kvLogFor = function (ds, id) { return (V.log || []).filter(function (x) { return x.d === ds && x.id === id; }).pop() || null; };
@@ -490,11 +577,10 @@
     });
     return out;
   }
-  var ucache = {};
   async function labelAt(it, b, i) {   // "פרק ג" / "סימן תקצה, ב" – לפי חלוקת הלימוד
     try {
-      var sp = (window.planSpec && planSpec(it)) || {}, kind = sp.kind && sp.kind !== 'para' ? sp.kind : (sp.kind || 'auto'), key = b + '|' + kind;
-      var u = ucache[key] || (ucache[key] = await KV.units(b, kind));
+      var sp = (window.planSpec && planSpec(it)) || {}, kind = sp.kind && sp.kind !== 'para' ? sp.kind : (sp.kind || 'auto');
+      var u = await KV.units(b, kind);   // shared bounded cache in core.js
       var k = u.findIndex(function (x) { return x.e >= i; }); if (k < 0) k = u.length - 1;
       return u[k] ? u[k].t : '';
     } catch (e) { return ''; }
@@ -517,7 +603,7 @@
     for (i = e; i >= Math.max(s, e - 40) && !z; i--) { var h2 = await hits(i); if (h2.length) z = h2[h2.length - 1]; }
     var end = z && z.targetTitle === a.targetTitle && z.targetLine >= a.targetLine ? z.targetLine : a.targetLine;
     var ok = await KV.openAt(a.targetTitle, a.targetLine); if (!ok) return false;
-    setTimeout(async function () { try { await KV.clearOurHighlights(); await KV.highlightRange(a.targetTitle, a.targetLine, end); } catch (x) {} }, 600);
+    setTimeout(async function () { try { await KV.highlightRange(a.targetTitle, a.targetLine, end); } catch (x) {} }, 600);
     return true;
   }
   async function openRep(r) {
@@ -578,11 +664,24 @@
   }
 
   /* ---------- טעינה ---------- */
+  var v4Started = false, resolveV4, rejectV4;
+  window.kvV4Boot = new Promise(function (resolve, reject) { resolveV4 = resolve; rejectV4 = reject; });
+  window.kvV4Boot.catch(function () {});
   async function boot() {
-    await loadV(); loadNightfall(); setTimeout(function () { cleanPos(); logToday(); }, 2500);
-    setTimeout(function () { ashNote(); weekly(); }, 1500);
+    if (v4Started) return window.kvV4Boot;
+    v4Started = true;
+    try {
+      await Promise.all([window.kvBoot, window.kvNxBoot, loadV()]);
+      resolveV4();
+      await window.kvHomeBoot;
+      await loadNightfall(); cleanPos(); logToday(); ashNote(); await weekly();
+    } catch (e) { rejectV4(e); console.warn('[spekim] settings boot', e); }
   }
-  if (KV.HAS) { Otzaria.on('plugin.boot', function () { setTimeout(boot, 900); }); Otzaria.on('plugin.resumed', function () { setTimeout(function () { cleanPos(); logToday(); weekly(); }, 1200); }); }
-  else setTimeout(boot, 900);
+  async function resumed() {
+    try { await window.kvV4Boot; await window.kvHomeBoot; cleanPos(); logToday(); await weekly(); }
+    catch (e) { console.warn('[spekim] settings resume', e); }
+  }
+  if (KV.HAS) { Otzaria.on('plugin.boot', boot); Otzaria.on('plugin.resumed', resumed); }
+  else setTimeout(boot, 0);
 
 })();

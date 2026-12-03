@@ -11,10 +11,18 @@
   var fKey = new Intl.DateTimeFormat('en-u-ca-hebrew', { month: 'long', year: 'numeric' });
   var fDay = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric' });
   function gem(n) { var h = KV.numToHeb(n); return h.length > 1 ? h.slice(0, -1) + '"' + h.slice(-1) : h + "'"; }
-  function hebDay(d) { return gem(+fDay.format(d)); }
-  function hebMonth(d) { return fHe.formatToParts(d).filter(function (p) { return p.type === 'month'; }).map(function (p) { return p.value; }).join('').replace(/^ב/, ''); }
+  // Date-only results are shared across rows, with a bounded cache for long archives.
+  var dateCache = new Map(), periodCache = new Map();
+  function bounded(map, key, value, limit) { if (map.has(key)) map.delete(key); map.set(key, value); while (map.size > limit) map.delete(map.keys().next().value); return value; }
+  function dateInfo(d) {
+    var key = iso(d) + '|' + d.getTimezoneOffset(), value = dateCache.get(key);
+    if (!value) value = bounded(dateCache, key, { day: +fDay.format(d) }, 400);
+    return value;
+  }
+  function hebDay(d) { return gem(dateInfo(d).day); }
+  function hebMonth(d) { var v = dateInfo(d); if (!v.month) v.month = fHe.formatToParts(d).filter(function (p) { return p.type === 'month'; }).map(function (p) { return p.value; }).join('').replace(/^ב/, ''); return v.month; }
   function hebLabel(d) { return hebDay(d) + ' ' + hebMonth(d); }
-  function monthKey(d) { return fKey.format(+fDay.format(d) === 30 ? addDays(d, 1) : d); }   // ל' בחודש (ראש חודש) נחשב בחודש שאחריו
+  function monthKey(d) { var v = dateInfo(d); if (!v.key) v.key = fKey.format(v.day === 30 ? addDays(d, 1) : d); return v.key; }   // ל' בחודש (ראש חודש) נחשב בחודש שאחריו
   var DOWS = ['א\'', 'ב\'', 'ג\'', 'ד\'', 'ה\'', 'ו\'', 'שבת'];
   function monthDays(d) {   // כל ימי החודש העברי של התאריך d
     var start = new Date(d), k = monthKey(d);
@@ -28,8 +36,60 @@
   var DEFAULT_TEXTS = {"tx:תפילת רבי נחוניא בן הקנה": "יְהִי רָצוֹן מִלְּפָנֶיךָ ה' אֱלֹהַי וֵאלֹהֵי אֲבוֹתַי, שֶׁלֹּא יֶאֱרַע דְּבַר תַּקָּלָה עַל יָדִי, וְלֹא אֶכָּשֵׁל בִּדְבַר הֲלָכָה, וְיִשְׂמְחוּ בִי חֲבֵרַי, שֶׁלֹּא אֹמַר עַל טָמֵא טָהוֹר וְלֹא עַל טָהוֹר טָמֵא, וְלֹא עַל מֻתָּר אָסוּר וְלֹא עַל אָסוּר מֻתָּר, וְלֹא יִכָּשְׁלוּ חֲבֵרַי בִּדְבַר הֲלָכָה וְאֶשְׂמַח בָּהֶם. כִּי יְיָ יִתֵּן חָכְמָה מִפִּיו דַּעַת וּתְבוּנָה. גַּל עֵינַי וְאַבִּיטָה נִפְלָאֹת מִתּוֹרָתֶךָ.", "tx:הריני מקשר עצמי": "הֲרֵינִי מְקַשֵּׁר עַצְמִי בְּנִשְׁמַת כָּל הַצַּדִּיקִים הָאֲמִתִּיִּים שֶׁבְּדוֹרֵנוּ.", "tx:תפילת ר\"י": "הִנְנִי רוֹצֶה לִלְמוֹד כְּדֵי שֶׁיְּבִיאֵנִי הַתַּלְמוּד לִידֵי מַעֲשֶׂה וְלִידֵי מִדּוֹת יְשָׁרוֹת וְלִידֵי יְדִיעַת הַתּוֹרָה.", "tx:תפילה אחרי הלימוד": "מוֹדֶה אֲנִי לְפָנֶיךָ יְיָ אֱלֹהַי וֵאלֹהֵי אֲבוֹתַי, שֶׁשַּׂמְתָּ חֶלְקִי מִיּוֹשְׁבֵי בֵּית הַמִּדְרָשׁ. וְלֹא שַׂמְתָּ חֶלְקִי מִיּוֹשְׁבֵי קְרָנוֹת. שֶׁאֲנִי מַשְׁכִּים וְהֵם מַשְׁכִּימִים. אֲנִי מַשְׁכִּים לְדִבְרֵי תוֹרָה וְהֵם מַשְׁכִּימִים לִדְבָרִים בְּטֵלִים. אֲנִי עָמֵל וְהֵם עֲמֵלִים. אֲנִי עָמֵל וּמְקַבֵּל שָׂכָר וְהֵם עֲמֵלִים וְאֵינָם מְקַבְּלִים שָׂכָר. אֲנִי רָץ וְהֵם רָצִים. אֲנִי רָץ לְחַיֵּי הָעוֹלָם הַבָּא, וְהֵם רָצִים לִבְאֵר שַׁחַת. שֶׁנֶּאֱמַר וְאַתָּה אֱלֹהִים תּוֹרִדֵם לִבְאֵר שַׁחַת. אַנְשֵׁי דָּמִים וּמִרְמָה לֹא יֶחֱצוּ יְמֵיהֶם, וַאֲנִי אֶבְטַח בָּךְ."};
   var hist = {}, texts = {}, saveT = null, booted = false;
   function snapshot() { return { v: 1, items: items, sched: sched, hist: hist, sums: summaries, su: su, texts: texts, opts: opts }; }
-  function save() { if (!booted) return; clearTimeout(saveT); saveT = setTimeout(function () { KV.sset('state', snapshot()).then(function (ok) { if (!ok && KV.HAS) toast('השמירה נכשלה – נסה שוב'); }); }, 500); }
+  var savedState = null, savedIndex = '', observedCore = '', saveDirty = false, saveReady = false, saveFlight = null;
+  // Copy containers while sharing immutable text. Retaining a full JSON string
+  // here would duplicate every summary in large archives.
+  function copyState(value) {
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(copyState);
+    var copy = Object.create(null); Object.keys(value).forEach(function (key) { copy[key] = copyState(value[key]); }); return copy;
+  }
+  function sameState(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    var keys = Object.keys(a); if (keys.length !== Object.keys(b).length) return false;
+    return keys.every(function (key) { return Object.prototype.hasOwnProperty.call(b, key) && sameState(a[key], b[key]); });
+  }
+  function coreState() { return JSON.stringify({ items: items, sched: sched, hist: hist, su: su, texts: texts, opts: opts }); }
+  async function flushSave() {
+    clearTimeout(saveT); saveT = null;
+    if (!booted) return false;
+    if (saveFlight) { var pendingOk = await saveFlight; return pendingOk ? flushSave() : false; }
+    if (!saveDirty) return true;
+    saveDirty = false;
+    var stateValue = copyState(snapshot()), stateChanged = !sameState(stateValue, savedState);
+    observedCore = coreState();
+    var indexValue = { v: 1, items: stateValue.items.map(function (it) {
+      var out = {};
+      ['id', 'title', 'prayer', 'outside', 'n', 'c', 'pbook', 'book', 'bookOverride'].forEach(function (key) { if (it[key] !== undefined) out[key] = it[key]; });
+      if (it.fin && it.fin.b) out.fin = { b: it.fin.b };
+      if (it._p && it._p.b) out._p = { b: it._p.b };
+      return out;
+    }) }, indexPayload = JSON.stringify(indexValue);
+    if (!stateChanged && indexPayload === savedIndex) return true;
+    saveFlight = (async function () {
+      var indexChanged = indexPayload !== savedIndex;
+      // Invalidate before changing authoritative state. If publishing the small
+      // index then fails, the background falls back to state rather than using
+      // an older index. Abort the state write when invalidation itself fails.
+      if (indexChanged) {
+        if (!await KV.sset('studyIndex', null)) throw new Error('Cannot invalidate study index');
+        savedIndex = '';
+      }
+      var ok = !stateChanged || await KV.sset('state', stateValue);
+      if (!ok) throw new Error('State write failed');
+      savedState = stateValue;
+      if (indexChanged) { try { if (await KV.sset('studyIndex', indexValue)) savedIndex = indexPayload; } catch (e) {} }
+      return true;
+    })().catch(function () { saveDirty = true; toast('השמירה נכשלה – נסה שוב'); return false; });
+    var ok = await saveFlight; saveFlight = null;
+    // A mutation during a write is flushed after that write, never in parallel.
+    return ok && saveDirty ? flushSave() : ok;
+  }
+  function save() { if (!booted) return; saveDirty = true; if (!saveReady) return; clearTimeout(saveT); saveT = setTimeout(flushSave, 500); }
+  function saveChanges() { if (!booted) return; var core = coreState(); if (core !== observedCore) { observedCore = core; save(); } }
   window.kvSave = save;
+  window.kvFlushSave = flushSave;
   /* חלון "האם אתה בטוח?" של התוסף – כן / לא */
   window.kvConfirm = function (title, text) {
     return new Promise(function (res) {
@@ -73,7 +133,7 @@
   }
   var _render = window.render;
   window.kvBaseRender = _render;   // ציור הרשימה בלבד – בשביל מעבר בין ימים (0.6.3)
-  window.render = function () { syncToday(); _render(); save(); };
+  window.render = function () { syncToday(); _render(); saveChanges(); };
 
   /* ---------- אחוזים ולוח חודשי ---------- */
   function activeOn(it, d) { var w = it.days || [1, 1, 1, 1, 1, 0, 0]; return !!w[d.getDay()]; }
@@ -84,7 +144,12 @@
     if (!it || t === (it.t || 'k')) delete o[id]; else o[id] = t; if (!Object.keys(o).length) delete opts.tov[ds]; save(); };
   var opts = { pctMode: 'month', pctStart: null };
   function sunday(d) { return addDays(d, -d.getDay()); }
-  function windowDays(asOf) {   // הימים שבתקופת החישוב שבה נמצא התאריך
+  function windowDays(asOf) {
+    var key = opts.pctMode + '|' + (opts.pctStart || '') + '|' + iso(asOf) + '|' + asOf.getTimezoneOffset();
+    if (periodCache.has(key)) return periodCache.get(key);
+    return bounded(periodCache, key, makeWindowDays(asOf), 64);
+  }
+  function makeWindowDays(asOf) {   // הימים שבתקופת החישוב שבה נמצא התאריך
     var out = [], i;
     if (opts.pctMode === 'week') { var s0 = sunday(asOf); for (i = 0; i < 7; i++) out.push(addDays(s0, i)); return out; }
     if (opts.pctMode === 'period30') {
@@ -133,13 +198,9 @@
     if (cur && items.some(function (x) { return x.id === cur; })) sel.value = cur;
     sel.onchange = window.renderCal;
     document.querySelector('#v-cal .calhead b').textContent = hebMonth(new Date());
-    if (sel.value) buildCal($('cal'), sel.value); else $('cal').innerHTML = '';
-    var all = [];
-    items.forEach(function (it) { (summaries[it.id] || []).forEach(function (s, k) { if (s.t) all.push(Object.assign({ h: it.title, sid: it.id, sk: k }, s)); }); });
-    Object.keys(opts.archived || {}).forEach(function (id) { (summaries[id] || []).forEach(function (s, k) { if (s.t) all.push(Object.assign({ h: opts.archived[id], sid: id, sk: k }, s)); }); });
-    all.sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; });
-    $('allSums').innerHTML = all.length ? all.map(sumCard).join('') : '<div class="sub">אין עדיין סיכומים.</div>';
-    $('monthSum').innerHTML = '<p class="sub" style="margin-top:0">לפי הכללים: 90% ומעלה – כובש את היעד; 50%–90% – בשדה הקרב; פחות מ-50% – להיערך מחדש.</p>' +
+    if ($('cal').style.display !== 'none') { if (sel.value) buildCal($('cal'), sel.value); else $('cal').innerHTML = ''; }
+    if (!window.kvRenderSummaryArchive) $('allSums').innerHTML = '<div class="sub">אין עדיין סיכומים.</div>';
+    if ($('monthSum').style.display !== 'none') $('monthSum').innerHTML = '<p class="sub" style="margin-top:0">לפי הכללים: 90% ומעלה – כובש את היעד; 50%–90% – בשדה הקרב; פחות מ-50% – להיערך מחדש.</p>' +
       items.map(function (it) {
         var p = calcPct(it.id), tip = p >= 90 ? 'כובש את היעד. היעד כבר בידך – אפשר לשקול להוסיף מעט להספק בחודש הבא, כדי לא להישאר במקום.'
           : p < 50 ? 'לסגת ולהיערך מחדש. ההספק כנראה גבוה מעל היכולת כרגע – כדאי להקטין אותו ולבנות מחדש.'
@@ -227,11 +288,12 @@
   var SA4 = ['שולחן ערוך אורח חיים', 'שולחן ערוך יורה דעה', 'שולחן ערוך אבן העזר', 'שולחן ערוך חושן משפט'];
   window.kvSA4 = SA4;
   /* חלוקה שווה בשנה: כל יום לימוד מקבל בערך אותה כמות סעיפים; נגמר בסוף סעיף, ובסוף סימן כשהוא קרוב */
-  var ybCache = {};
+  var ybCache = KV.cache(32, 512 * 1024), planLists = new WeakMap(), nextPlanList = 0;
+  function planListId(list) { if (!planLists.has(list)) planLists.set(list, ++nextPlanList); return planLists.get(list); }
   function ybSchedule(it, list) {
     var cf = it.cfg || {}, from = Math.max(0, Math.min(list.length - 1, cf.yFrom || 0)), start = cf.yStart || today();
-    var key = it.id + '|' + list.length + '|' + from + '|' + start + '|' + (it.days || []).join('') + '|' + cf.plan;
-    if (ybCache[key]) return ybCache[key];
+    var key = [it.id, planListId(list), from, start, (it.days || []).join(''), cf.plan].join('|');
+    var cached = ybCache.get(key); if (cached) return cached;
     var d0 = fromIso(start), act = 0;
     var yrs = /3 שנים/.test(cf.plan || '') ? 3 : 1;
     for (var i = 0; i < 365 * yrs; i++) if (activeOn(it, addDays(d0, i))) act++;
@@ -246,7 +308,7 @@
       }
       best = Math.max(s, best); out.push([s, best]); s = best + 1;
     }
-    return (ybCache[key] = { days: out, per: per, start: start });
+    return ybCache.set(key, { days: out, per: per, start: start });
   }
   function ybLabel(u, sp) {   // "סימן כה, ג" (ובכל השולחן ערוך – עם שם החלק)
     var t = String(u.t).replace(/^(סימן \S+) (\S+)$/, '$1, $2');
@@ -302,10 +364,13 @@
   };
   window.kvYbInfo = async function (it) { var sp = planSpec(it); if (!sp || !sp.ybal) return null; var U = await planUnits(it, sp); if (U.error) return null; var S = ybSchedule(it, U.list); return { per: S.per, total: U.list.length - ((it.cfg && it.cfg.yFrom) || 0) }; };
 
-  var unitCache = {};
-  async function planUnits(it, sp) {
-    var key = it.id + '|' + JSON.stringify(sp.books) + sp.kind + '|' + (it.bookOverride ? it.bookOverride.bookId : '');
-    if (unitCache[key]) return unitCache[key];
+  var unitCache = KV.cache(16, 2 * 1024 * 1024);
+  function planUnits(it, sp) {
+    var captured = { id: it.id, bookOverride: it.bookOverride ? copyState(it.bookOverride) : null, days: (it.days || [1, 1, 1, 1, 1, 0, 0]).slice() }, spec = copyState(sp);
+    var key = JSON.stringify([KV.bookGeneration || 0, captured, spec]);
+    return KV.memo(unitCache, key, function () { return loadPlanUnits(captured, spec); }, 300000, function (value) { return value && !value.error; });
+  }
+  async function loadPlanUnits(it, sp) {
     var all = [];
     if (it.bookOverride) { var oi = sp.books.map(KV.norm).indexOf(KV.norm(it.bookOverride.title || '')); if (oi > 0) { sp = Object.assign({}, sp, { books: sp.books.slice(oi), startWithin: 0, startLabel: null }); } }
     for (var i = 0; i < sp.books.length; i++) {
@@ -316,15 +381,14 @@
       if (!b) { if (i === 0) return { error: 'לא נמצא באוצריא: ' + sp.books[i] }; continue; }
       var u = await KV.units(b.bookId, sp.kind);
       if (sect) { var f2 = u.filter(function (x) { return KV.norm(x.p || '').indexOf(KV.norm(sect)) > -1; }); if (f2.length) u = f2; }
-      u.forEach(function (x) { x.b = b.bookId; x.bt = b.title; });
-      all = all.concat(u);
+      u.forEach(function (x) { all.push(Object.assign({}, x, { b: b.bookId, bt: b.title })); });
     }
     if (!all.length) return { error: 'לא הצלחתי לחלק את הספר: ' + sp.books[0] };
     var start = sp.startWithin || 0;
     if (sp.startLabel) { var lbl = KV.norm(sp.startLabel).replace(/[״"׳']/g, ''); var f = all.findIndex(function (x) { return KV.norm(x.t).replace(/[״"׳']/g, '').indexOf(lbl) > -1 || KV.norm(x.t).replace(/[״"׳']/g, '') === lbl.replace(/^(דף|סימן|פרק) /, ''); }); if (f > -1) start = f; }
     var per = sp.per;
-    if (sp.year) { var wk = (it.days || [1, 1, 1, 1, 1, 0, 0]).filter(Boolean).length || 5; per = Math.max(1, Math.ceil(all.length / (wk * 52))); sp.per = per; }
-    return (unitCache[key] = { list: all, start: start, per: per });
+    if (sp.year) { var wk = (it.days || [1, 1, 1, 1, 1, 0, 0]).filter(Boolean).length || 5; per = Math.max(1, Math.ceil(all.length / (wk * 52))); }
+    return { list: all, start: start, per: per };
   }
   async function weeklyPortion(it, sp, onDate) {
     var now = onDate || new Date(), wp = KV.parasha.weekParasha(now, sp.il);
@@ -373,16 +437,26 @@
   window.kvPortion = portion;
 
   /* ---------- תווית "היום" לכל קניין ---------- */
+  var labelsGeneration = 0;
+  function labelInputs(it) { var cf = it.cfg || {}; return JSON.stringify([cf.plan, cf.ex, cf.mins, it.days, it.bookOverride, it.prog && it.prog.ptr, it.fin, it.pos, it.time]); }
   async function refreshLabels() {
-    for (var i = 0; i < items.length; i++) {
-      var it = items[i]; if (it.personal || it.prayer || it.id === 'po') continue;
+    var generation = ++labelsGeneration, currentItems = items.slice();
+    for (var i = 0; i < currentItems.length; i++) {
+      if (generation !== labelsGeneration) return;
+      var it = currentItems[i]; if (it.personal || it.prayer || it.id === 'po') continue;
+      var input = labelInputs(it);
       try {
-        var p = await portion(it); it._p = p; it._pDay = today();
+        var p = await portion(it);
+        if (generation !== labelsGeneration) return;
+        if (items.indexOf(it) < 0) continue;
+        if (input !== labelInputs(it)) return refreshLabels();
+        it._p = p; it._pDay = today();
         it.today = !p ? '' : p.soon ? 'תוכנית זו תתווסף בגרסה הבאה' : p.error ? p.error : (it.time && it.pos ? 'ממשיך מהמקום שעצרת' : 'היום: ' + p.label);
-      } catch (e) { it.today = ''; }
+      } catch (e) { if (generation !== labelsGeneration) return; if (items.indexOf(it) >= 0 && input === labelInputs(it)) it.today = ''; }
     }
-    try { if (window.kvFinLabels) await kvFinLabels(); } catch (e) {}   // 0.6.9: התווית לפי המקום שבו אתה עומד
-    _render();
+    try { if (window.kvFinLabels) await kvFinLabels(); } catch (e) {}
+    if (generation !== labelsGeneration) return;
+    _render(); saveChanges();
     try { if (window.kvLogToday) kvLogToday(); } catch (e) {}
   }
   window.kvRefreshLabels = refreshLabels;
@@ -400,7 +474,7 @@
     var b = p.b, at = p.h;
     if (it.time && it.pos && it.pos.b) { b = it.pos.b; at = it.pos.i; }
     else if (it.time && !it.bookOverride) { try { var ft = await KV.flatToc(b); if (ft.length) at = Math.min.apply(null, ft.map(function (x) { return x.index; })); } catch (e) {} }   // פעם ראשונה לפי זמן – מתחילת הספר
-    if (it.time) { it.pos = it.pos || { b: b, i: at }; if (window.kvMarkStart) kvMarkStart(it, b, at); startTimer(it); }
+    if (it.time) { it.pos = it.pos || { b: b, i: at }; if (window.kvMarkStart) kvMarkStart(it, b, at); await startTimer(it); }
     lastOpened = { id: it.id, b: b };
     // קודם פותחים – מיד; ההדגשה והמפרשים אחר כך, בלי לעכב את הפתיחה
     var hlOn = window.kvHL ? kvHL() : false;
@@ -409,37 +483,23 @@
     var ok = await KV.openAt(b, at, mk);
     if (!ok) { toast('לא הצלחתי לפתוח את הספר באוצריא'); return; }
     save();
-    async function hl() { try { await KV.clearOurHighlights(); await KV.highlightRange(b, p.s, p.e); } catch (x) {} }
+    async function hl() { try { await KV.highlightRange(b, p.s, p.e); } catch (x) {} }
     setTimeout(async function () {
       if (mk) hl();
       if (p.comms && p.comms.length) KV.applyComms(b, p.comms);
     }, 300);
-    if (mk) setTimeout(hl, 1500);   /* 0.9.1: פעם נוספת אחרי שהספר נטען – שהמרקור יופיע כבר בפתיחה הראשונה */
   };
   var lastOpened = null, state = { hl: false };  // בלי מרקר באוצריא – רק פותחים במקום
 
   /* ---------- שעון ---------- */
-  var tick = null;
   function startTimer(it) {
     var mins = +(it.cfg && it.cfg.mins) || +(String(it.sub || '').match(/(\d+) דקות/) || [0, 20])[1] || 20;
     var t = { id: it.id, title: it.title, endAt: Date.now() + mins * 60000, startAt: Date.now(), book: it.pos && it.pos.b };
-    KV.sset('timer', t); runTimer(t);
+    return SPK.setTimer(t);
   }
-  function runTimer(t) {
-    clearInterval(tick);
-    var lastMin = -1, n = 0;
-    function step() {
-      /* 0.9.5: הושהה/נעצר/שונה מהסרגל – השעון של הדף מפסיק, ודף הרקע מציג את המצב האמיתי */
-      if (++n % 2 === 0) KV.sget('timer').then(function (s) { if (!s || s.endAt !== t.endAt) { clearInterval(tick); $('tbar').classList.remove('on'); } });
-      var ms = t.endAt - Date.now(), left = Math.ceil(ms / 60000), sec = Math.max(0, Math.ceil(ms / 1000));
-      var mmss = Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2);
-      var bar = $('tbar');
-      if (left <= 0) { clearInterval(tick); bar.classList.remove('on'); KV.toolbarTitle(NAME); if (ms > -4000 && !document.hidden) timeUp(); return; }   // דף הרקע מודיע ומנקה; כאן רק באנר, ורק אם הזמן נגמר עכשיו מול העיניים
-      KV.toolbarTitle('⏱ ' + mmss + ' · ' + t.title, mmss);
-    }
-    step(); tick = setInterval(step, 1000);
-  }
-  function stopTimer() { clearInterval(tick); $('tbar').classList.remove('on'); KV.sset('timer', null); KV.toolbarTitle(NAME); }
+  // The background owns countdown, toolbar, completion and accounting. There is
+  // no second UI ticker: the former loop only duplicated its toolbar updates.
+  function stopTimer() { $('tbar').classList.remove('on'); return SPK.stopTimer(); }
   window.kvStopTimer = stopTimer;
 
   /* מיקום אחרון בלימוד לפי זמן – נשמר כשחוזרים לתוסף */
@@ -479,13 +539,16 @@
   };
 
   /* ---------- חיפוש ספר אחר במאגר ---------- */
-  var sT = null;
+  var sT = null, searchGeneration = 0;
   window.showResults = function (c, v) {
     var box = [].slice.call(document.querySelectorAll('[data-sres]')).find(function (x) { return x.dataset.sres === c; }); v = v.trim();
-    clearTimeout(sT);
+    clearTimeout(sT); var generation = ++searchGeneration; if (!box) return;
     if (v.length < 2) { box.innerHTML = ''; box.classList.remove('on'); return; }
     sT = setTimeout(async function () {
-      var list = KV.HAS ? (await KV.searchBooks(v, 10)).map(function (x) { return x.title || x.bookId; }) : DEMO_LIB.filter(function (n) { return n.indexOf(v) > -1; }).slice(0, 8);
+      if (generation !== searchGeneration || !box.isConnected) return;
+      var list;
+      try { list = KV.HAS ? (await KV.searchBooks(v, 10)).map(function (x) { return x.title || x.bookId; }) : DEMO_LIB.filter(function (n) { return n.indexOf(v) > -1; }).slice(0, 8); } catch (e) { return; }
+      if (generation !== searchGeneration || !box.isConnected) return;
       var h = list.map(function (n) { return '<button data-pick="' + q(n) + '" data-cat="' + q(c) + '">' + n + '</button>'; }).join('');
       h += '<button class="outside" data-pick="' + q(v) + '" data-cat="' + q(c) + '" data-out="1">לא במאגר? הוסף "' + v + '" כספר מחוץ לתוכנה</button>';
       box.innerHTML = h; box.classList.add('on');
@@ -674,8 +737,8 @@
       (it.today ? '<div class="stat wide"><span>' + it.today + '</span><span class="sub" style="margin:0">' + it.sub + '</span></div>' : '<div class="stat wide"><span class="sub" style="margin:0">' + it.sub + '</span></div>');
     renderCardPlan(it);
     buildCal($('itCal'), it.id);
-    var ss = (summaries[it.id] || []).map(function (x, k) { return Object.assign({ sid: it.id, sk: k }, x); }).filter(function (x) { return x.t; });
-    $('itSums').innerHTML = ss.length ? ss.slice().reverse().map(sumCard).join('') : '<div class="sub">עוד אין סיכומים לקניין הזה.</div>';
+    if (window.kvRenderItemSums) kvRenderItemSums(it, $('itSums'));
+    else $('itSums').innerHTML = '<div class="sub">עוד אין סיכומים לקניין הזה.</div>';
     $('itOpen').style.display = '';
     $('itemOv').classList.add('on');
   }
@@ -702,7 +765,7 @@
   };
   function planChanged(it) {
     if (it.c && it.n) { it.sub = kvOvrSub(it, subText(it.c, it.n, it.cfg)); it.time = isTime(it.cfg.plan); su.cfg[it.c + '|' + it.n] = JSON.parse(JSON.stringify(it.cfg)); }
-    unitCache = {}; render(); refreshLabels().then(function () { if (cardItem === it) openCard(it); });
+    unitCache.clear(); render(); refreshLabels().then(function () { if (cardItem === it) openCard(it); });
   }
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('#itPlan [data-itplan], #itBookRes [data-bkid], #itBookReset'); if (!t || !cardItem) return;
@@ -711,12 +774,16 @@
     cardItem.cfg.plan = t.dataset.itplan; planChanged(cardItem);
   });
   document.addEventListener('change', function (e) { if (e.target.id === 'itMins' && cardItem) { cardItem.cfg.mins = +e.target.value || 20; planChanged(cardItem); } });
-  var itQT = null;
+  var itQT = null, itemSearchGeneration = 0;
   document.addEventListener('input', function (e) {
-    if (e.target.id !== 'itBookQ') return; var v = e.target.value.trim(), box = $('itBookRes'); clearTimeout(itQT);
+    if (e.target.id !== 'itBookQ') return; var input = e.target, v = input.value.trim(), box = $('itBookRes'), owner = cardItem, generation = ++itemSearchGeneration; clearTimeout(itQT);
     if (v.length < 2) { box.classList.remove('on'); box.innerHTML = ''; return; }
     itQT = setTimeout(async function () {
-      var list = KV.HAS ? await KV.searchBooks(v, 12) : DEMO_LIB.filter(function (n) { return n.indexOf(v) > -1; }).map(function (n) { return { bookId: n, title: n }; });
+      function current() { return generation === itemSearchGeneration && cardItem === owner && input.isConnected && input.value.trim() === v && $('itemOv').classList.contains('on'); }
+      if (!current()) return;
+      var list;
+      try { list = KV.HAS ? await KV.searchBooks(v, 12) : DEMO_LIB.filter(function (n) { return n.indexOf(v) > -1; }).map(function (n) { return { bookId: n, title: n }; }); } catch (e) { return; }
+      if (!current()) return;
       box.innerHTML = list.map(function (x) { return '<button data-bkid="' + q(x.bookId || x.title) + '">' + (x.title || x.bookId) + '</button>'; }).join('') || '<div class="sub" style="padding:8px">לא נמצא</div>';
       box.classList.add('on');
     }, 300);
@@ -725,7 +792,7 @@
   window.kvSummaries = function () { return summaries; };
   window.kvSetMark = function (ds, id, s) { var it = items.find(function (x) { return x.id === id; }); if (ds === today()) { if (it) { it.st = s; render(); } return; } var r = dayRec(ds), was = r[id] || 0; if (s) r[id] = s; else delete r[id];
     // מזדמן שסומן ✓ ביום שעבר – מתקדם פעם אחת, כאילו סומן באותו יום (ובביטול – חוזר)
-    if (it && typeOn(it, ds) === 'm' && !it.time && !it.fin && (was === 1) !== (s === 1)) { var sp = planSpec(it); if (sp && !sp.world && !sp.weekly && !sp.soon) { it.prog = it.prog || { ptr: 0 }; it.prog.ptr = Math.max(0, (it.prog.ptr || 0) + (s === 1 ? 1 : -1) * ((sp && sp.per) || 1)); unitCache = {}; } }
+    if (it && typeOn(it, ds) === 'm' && !it.time && !it.fin && (was === 1) !== (s === 1)) { var sp = planSpec(it); if (sp && !sp.world && !sp.weekly && !sp.soon) { it.prog = it.prog || { ptr: 0 }; it.prog.ptr = Math.max(0, (it.prog.ptr || 0) + (s === 1 ? 1 : -1) * ((sp && sp.per) || 1)); unitCache.clear(); } }
     window._nxHist = hist; save(); };
   window.kvGetMark = function (ds, id) { var it = items.find(function (x) { return x.id === id; }); if (ds === today()) return it ? it.st || 0 : 0; return (hist[ds] || {})[id] || 0; }; window.kvOpts = function () { return opts; }; window.kvHebLabel = hebLabel; window.kvIso = iso;
   $('itName').addEventListener('change', function () { var v = this.value.trim(); if (cardItem && v) { cardItem.title = v; cardItem.renamed = true; render(); toast('השם עודכן'); } });
@@ -821,9 +888,19 @@
   window.kvApplyTheme = applyTheme;
 
   /* ---------- טעינה ---------- */
-  async function boot() {
+  var bootStarted = false, bootResolve, bootReject;
+  window.kvBoot = new Promise(function (resolve, reject) { bootResolve = resolve; bootReject = reject; });
+  // The loader observes failures; attaching a handler also covers standalone use.
+  window.kvBoot.catch(function () {});
+  function boot() {
+    if (bootStarted) return window.kvBoot;
+    bootStarted = true;
+    bootState().then(bootResolve, bootReject);
+    return window.kvBoot;
+  }
+  async function bootState() {
     header();
-    var st = await KV.sget('state');
+    var initial = await Promise.all([KV.sget('state'), KV.sget('drafts')]), st = initial[0];
     if (st && typeof st === 'object') {
       items.splice(0, items.length); (st.items || []).forEach(function (x) { items.push(x); });
       Object.keys(st.sums || {}).forEach(function (k) { summaries[k] = st.sums[k]; });
@@ -832,7 +909,8 @@
       if (st.su) Object.keys(st.su).forEach(function (k) { su[k] = st.su[k]; });
       (st.items || []).forEach(function (x) { if (x.custom && x.c && !specOf(x.c, x.n)) SPEC[x.c].push({ n: x.n, p: ['פרק ליום', 'שני פרקים ליום', TIME, 'לסיים בשנה'], x: x.c === 'מוסר' ? [WHEN] : [], custom: true }); });
     }
-    var dr = await KV.sget('drafts'); if (dr && typeof dr === 'object') Object.keys(dr).forEach(function (k) { drafts[k] = dr[k]; });
+    observedCore = coreState(); savedState = copyState(snapshot());
+    var dr = initial[1]; if (dr && typeof dr === 'object') Object.keys(dr).forEach(function (k) { drafts[k] = dr[k]; });
     items.forEach(function (x) { if ((x.prayer || x.id === 'po') && x.open === undefined) x.open = true; });
     rollover(); booted = true;
     su.step = 1; suRender();
@@ -840,8 +918,8 @@
     applySchedTab();
     if (sched.enabled && items.length) document.querySelector('.tab[data-v=sched]').click();
     _render(); save();
-    var t = await KV.sget('timer'); if (t && t.endAt > Date.now()) runTimer(t); else if (t) KV.sset('timer', null);
-    refreshLabels();
+    Promise.all([window.kvNxBoot, window.kvHomeBoot, window.kvV4Boot, window.kvV7Boot]).then(function () { saveReady = true; save(); }).catch(function () {});
+    refreshLabels().catch(function () { toast('לא ניתן לטעון חלק מההספקים – נסה לפתוח שוב'); });
     var pr = items.find(function (x) { return x.id === 'pr'; }); if (pr && pr.opts) for (var oi = 0; oi < pr.opts.length; oi++) { optOpen[pr.opts[oi]] = optOpen[pr.opts[oi]] || false; }
   }
   if (KV.HAS) {

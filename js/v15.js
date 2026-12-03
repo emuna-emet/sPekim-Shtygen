@@ -30,8 +30,7 @@
     if (kb.parentNode !== v) v.insertBefore(kb, v.firstChild);
   }
   document.querySelector('.tabs').addEventListener('click', function () { setTimeout(moveK, 0); });
-  setTimeout(moveK, 1500);
-  if (window.KV && KV.HAS) Otzaria.on('plugin.boot', function () { setTimeout(moveK, 2500); });
+  Promise.resolve(window.kvHomeBoot).then(moveK).catch(function () {});
 })();
 
 /* מי שהיה על "סימון אישי" עובר לתוכנית "התקדמות אישית" */
@@ -42,6 +41,6 @@
     items.forEach(function (it) { if (it.kind === 'mine') { it.kind = 'ch'; if (it.cfg) { it.cfg.plan = 'התקדמות אישית'; if (it.c && window.subText) it.sub = subText(it.c, it.n, it.cfg); } ch = true; } });
     if (ch && window.kvSave) { kvSave(); if (window.render) render(); }
   }
-  if (window.KV && KV.HAS) Otzaria.on('plugin.boot', function () { setTimeout(migrate, 3000); }); else setTimeout(migrate, 3000);
+  Promise.resolve(window.kvBoot).then(migrate).catch(function () {});
   // "חלוקה ומקום" מוצג בתוך "ספר ותוכנית" – בעיצוב בלבד (css/v07.css)
 })();

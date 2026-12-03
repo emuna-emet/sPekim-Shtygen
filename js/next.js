@@ -4,7 +4,32 @@
   var DOWS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
   var X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var nx = { learnHere: false, pray: { font: '', size: 0, lh: 1.75, auto: true }, k: { sedarim: [['08:30', '13:00'], ['16:00', '19:00']], days: [1, 1, 1, 1, 1, 0, 0], goal: null, timerCounts: false, remind: 5, sessions: {}, inAt: null, firstDay: null, asked: false }, timerMin: 30 };
-  function saveNx() { KV.sset('nx', nx); }
+  var nxDefaults = JSON.parse(JSON.stringify(nx)), nxSaved = JSON.parse(JSON.stringify(nx)), nxWrites = Promise.resolve();
+  function copyValue(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
+  function nxChanges(before, after, path, out) {
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    if (before && after && !Array.isArray(before) && !Array.isArray(after) && typeof before === 'object' && typeof after === 'object') {
+      Array.from(new Set(Object.keys(before).concat(Object.keys(after)))).forEach(function (k) { nxChanges(before[k], after[k], path.concat(k), out); });
+    } else out.push({ path: path, value: copyValue(after) });
+  }
+  function saveNx() {
+    var desired = copyValue(nx);
+    var operation = nxWrites.then(async function () {
+      var changes = []; nxChanges(nxSaved, desired, [], changes);
+      if (!changes.length) return true;
+      try {
+        await SPK.updateNx(function (fresh) {
+          changes.forEach(function (change) {
+            var target = fresh, path = change.path;
+            for (var i = 0; i < path.length - 1; i++) target = target[path[i]] = target[path[i]] || {};
+            if (change.value === undefined) delete target[path[path.length - 1]]; else target[path[path.length - 1]] = copyValue(change.value);
+          });
+        });
+        nxSaved = desired; return true;
+      } catch (e) { toast('שמירת ההגדרות נכשלה – נסה שוב'); return false; }
+    });
+    nxWrites = operation; return operation;
+  }
   function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function addD(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
   var fDay = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric' }), fMon = new Intl.DateTimeFormat('he-u-ca-hebrew', { month: 'long' }), fYear = new Intl.DateTimeFormat('en-u-ca-hebrew', { year: 'numeric' });
@@ -49,7 +74,7 @@
     '<div class="nx-row"><div><b>משוב למפתח</b><div class="hint">נפתח מייל מוכן למפתח התוסף</div></div><span class="sp"></span><button class="btn" data-feedback="bug" data-from="הגדרות">דווח על בעיה</button><button class="btn" data-feedback="opinion" data-from="הגדרות">תן חוות דעת</button></div>', '', 480);
   gear.onclick = function () { $('nxLearnSw').classList.toggle('on', nx.learnHere); $('nxPraySw').classList.toggle('on', nx.prayRemind !== false); open('nxSetOv'); };
   $('nxPraySw').onclick = function () { nx.prayRemind = nx.prayRemind === false; this.classList.toggle('on', nx.prayRemind !== false); saveNx(); };
-  $('nxLearnSw').onclick = function () { nx.learnHere = !nx.learnHere; this.classList.toggle('on', nx.learnHere); saveNx(); render(); };
+  $('nxLearnSw').onclick = function () { nx.learnHere = !nx.learnHere; this.classList.toggle('on', nx.learnHere); saveNx(); window.kvListRevision = (window.kvListRevision || 0) + 1; render(); };
 
   /* ---------- לשוניות: לוח חודשי ראשון, "סיכומים" ---------- */
   var tabs = document.querySelector('.tabs'), calTab = document.querySelector('.tab[data-v=cal]');
@@ -70,7 +95,7 @@
 
   /* ---------- רשימה: קבוע/מזדמן, בלי סיכום בתפילה ובתהלים, ללמוד כאן ---------- */
   var _render2 = window.render;
-  window.render = function () { _render2(); decorate(); };
+  window.render = function () { _render2(); };
   /* העיטור רץ אחרי כל ציור של הרשימה – גם כשהמנוע מצייר אותה בעצמו (רענון תוויות, חזרה לתוסף) */
   new MutationObserver(function () { decorate(); }).observe($('list'), { childList: true });
   function decorate() {
@@ -113,7 +138,7 @@
   window.openReader = async function (it) {
     if (it.fin && !(window.kvByDate && kvByDate(it))) {   // "סיימתי כאן" קובע את ההמשך – חוץ מתוכנית שמתעדכנת לפי התאריך
       var fs = it.fin.i + 1, fb = it.fin.b; await KV.openAt(fb, fs);
-      if (window.kvHL && kvHL()) setTimeout(async function () { try { var e = await kvFinEnd(it, fb, fs); await KV.clearOurHighlights(); await KV.highlightRange(fb, fs, e); } catch (x) {} }, 600);
+      if (window.kvHL && kvHL()) setTimeout(async function () { try { var e = await kvFinEnd(it, fb, fs); await KV.highlightRange(fb, fs, e); } catch (x) {} }, 600);
       return;
     }
     if (it.pbook) { var b = await KV.findBook(it.pbook); if (b) KV.openAt(b.bookId, 0); else toast('לא נמצא באוצריא: ' + it.pbook); return; }
@@ -131,65 +156,212 @@
   function lApplyScale() { L.style.setProperty('--focus-scale', lScale); }
   function hebFull(d) { var wd = new Intl.DateTimeFormat('he', { weekday: 'long' }).format(d), y = +fYear.format(d).replace(/\D/g, '') % 1000;
     return wd + ', ' + gem(hDay(d)).replace('"', '״') + ' ב' + hMon(d) + ' ' + gem(y).replace('"', '״'); }
-  async function bookLines(b, s, n) {   // שורה-שורה, בקבוצות במקביל (מהיר)
-    var out = [], step = 12;
-    for (var a = 0; a < n; a += step) {
-      var ps = []; for (var k = a; k < Math.min(n, a + step); k++) ps.push(KV.call('reader.getSectionTextMap', { bookId: b, sectionIndex: s + k, layer: 'source', limit: 1 }));
-      var rs = await Promise.all(ps), stop = false;
-      rs.forEach(function (r) { var t = r && r.success && r.data && r.data.sourceText; if (t) out.push(t); else stop = true; });
-      if (stop) break;
+  var learnGeneration = 0, learnLoading = null, readerJobs = [], readerActive = 0;
+  var READER_QUEUE_LIMIT = 64, nearRows = new Set(), deferredRows = new Set(), commentFrame = 0, visibilityFrame = 0, commentVersion = 0;
+  var textCache = KV.cache(256, 1024 * 1024), linksCache = KV.cache(256, 1024 * 1024), commentCache = KV.cache(256, 2 * 1024 * 1024);
+  function learnCurrent(g) { return g === learnGeneration && L.classList.contains('on'); }
+  function commentCancelled() { var e = new Error('Comment request cancelled'); e.code = 'error.cancelled'; return e; }
+  function commentCurrent(g, row, commentator) {
+    return learnCurrent(g) && !document.hidden && row.isConnected && row._kvNear && !!lComms[commentator];
+  }
+  function readerWork(g, work, current) {
+    return new Promise(function (resolve, reject) {
+      if (readerJobs.length >= READER_QUEUE_LIMIT) { reject(commentCancelled()); return; }
+      readerJobs.push({ g: g, work: work, current: current, resolve: resolve, reject: reject }); pumpReader();
+    });
+  }
+  function pruneReaderJobs() {
+    readerJobs = readerJobs.filter(function (job) {
+      if (learnCurrent(job.g) && job.current()) return true;
+      job.reject(commentCancelled()); return false;
+    });
+  }
+  function pumpReader() {
+    while (readerActive < 4 && readerJobs.length) {
+      var job = readerJobs.shift();
+      if (!learnCurrent(job.g) || !job.current()) { job.reject(commentCancelled()); continue; }
+      readerActive++;
+      (function (j) { Promise.resolve().then(j.work).then(j.resolve, j.reject).finally(function () { readerActive--; pumpReader(); scheduleComms(); }); })(job);
+    }
+  }
+  function scheduleComms() {
+    if (commentFrame || document.hidden || !L.classList.contains('on') || !deferredRows.size) return;
+    commentFrame = requestAnimationFrame(function () {
+      commentFrame = 0;
+      var rows = Array.from(deferredRows); deferredRows.clear();
+      rows.forEach(function (row) { if (row.isConnected && row._kvNear) fillComms(row); });
+    });
+  }
+  function setNear(row, near) {
+    var wasNear = row._kvNear; row._kvNear = near;
+    if (near) { nearRows.add(row); if (!wasNear) row._kvCommFailed = Object.create(null); deferredRows.add(row); }
+    else { nearRows.delete(row); deferredRows.delete(row); }
+  }
+  var commentObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (learnCurrent(entry.target._kvGeneration) && entry.target.isConnected) setNear(entry.target, entry.isIntersecting);
+    });
+    pruneReaderJobs(); scheduleComms();
+  }, { root: $('nxLB'), rootMargin: '300px 0px' }) : null;
+  function scanNearRows() {
+    if (commentObserver || visibilityFrame || !L.classList.contains('on') || document.hidden) return;
+    visibilityFrame = requestAnimationFrame(function () {
+      visibilityFrame = 0;
+      var bounds = $('nxLB').getBoundingClientRect(), rows = Array.from(document.querySelectorAll('#nxLLines .f-line'));
+      // Finish geometry reads before adding any commentator DOM.
+      var near = rows.map(function (row) { var r = row.getBoundingClientRect(); return r.bottom >= bounds.top - 300 && r.top <= bounds.bottom + 300; });
+      rows.forEach(function (row, i) { setNear(row, near[i]); });
+      pruneReaderJobs(); scheduleComms();
+    });
+  }
+  function observeCommentRows(rows) {
+    rows.forEach(function (row) { row._kvGeneration = learnGeneration; if (commentObserver) commentObserver.observe(row); });
+    scanNearRows();
+  }
+  $('nxLB').addEventListener('scroll', scanNearRows, { passive: true });
+  window.addEventListener('resize', scanNearRows);
+  document.addEventListener('visibilitychange', function () {
+    pruneReaderJobs();
+    if (!document.hidden) { nearRows.forEach(function (row) { deferredRows.add(row); }); scanNearRows(); scheduleComms(); }
+  });
+  function resetLearn() {
+    learnGeneration++; learnLoading = null;
+    if (commentObserver) commentObserver.disconnect();
+    cancelAnimationFrame(commentFrame); cancelAnimationFrame(visibilityFrame); commentFrame = visibilityFrame = 0;
+    nearRows.clear(); deferredRows.clear();
+    readerJobs.splice(0).forEach(function (j) { j.reject(commentCancelled()); });
+    [textCache, linksCache, commentCache].forEach(function (c) { c.clear(); });
+  }
+  function closeLearn() {
+    resetLearn(); L.classList.remove('on');
+    $('nxLB').replaceChildren(); $('nxLP').replaceChildren(); $('nxLC').replaceChildren();
+    lIt = lP = lSel = null; lComms = {};
+  }
+  async function bookLines(b, s, n, generation) {
+    var out = [], step = 6, count = await KV.lineCount(b);
+    if (count != null) n = Math.max(0, Math.min(n, count - s));
+    for (var a = 0; a < n && learnCurrent(generation); a += step) {
+      var ps = [];
+      for (var k = a; k < Math.min(n, a + step); k++) (function (index) {
+        ps.push(KV.memo(textCache, JSON.stringify([b, index]), async function () {
+          var data = KV.dataOf(await KV.call('reader.getSectionTextMap', { bookId: b, sectionIndex: index, layer: 'source', limit: 1 }, { isCurrent: function () { return learnCurrent(generation); } }));
+          return data && typeof data.sourceText === 'string' ? data.sourceText : null;
+        }));
+      })(s + k);
+      var rs = await Promise.all(ps);
+      if (!learnCurrent(generation)) return [];
+      for (var j = 0; j < rs.length; j++) { if (rs[j] == null) return out; out.push(rs[j]); }
     }
     return out;
   }
-  async function linksOf(b, i) { i = Math.max(0, i | 0); var r = await KV.call('library.getLinks', { bookId: b, index: i, startLine: i, endLine: i, linkTypes: ['commentary'] }); var ls = r && r.success && r.data && (r.data.links || r.data) || []; return Array.isArray(ls) ? ls : []; }
-  async function commOf(b, i, c) {
-    var ls = (await linksOf(b, i)).filter(function (l) { return String(l.targetTitle || '').indexOf(c) === 0; });
-    if (!ls.length) return '';
-    var t = await KV.call('library.getLinkContent', { links: ls.slice(0, 4).map(function (l) { return { targetTitle: l.targetTitle, targetLine: l.targetLine }; }) });
-    var it = t && t.success && t.data && t.data.items || [];
-    return it.map(function (x) { return '<span class="f-centry">' + x.content + '</span>'; }).join('');
+  async function linksOf(b, i, generation, current) {
+    i = Math.max(0, i | 0);
+    return KV.memo(linksCache, JSON.stringify([b, i]), async function () {
+      var d = KV.dataOf(await KV.call('library.getLinks', { bookId: b, index: i, startLine: i, endLine: i, linkTypes: ['commentary'] }, { isCurrent: current || function () { return learnCurrent(generation); } }));
+      var links = d && (d.links || d); return Array.isArray(links) ? links : [];
+    });
+  }
+  function commOf(b, i, c, generation, row) {
+    var current = function () { return commentCurrent(generation, row, c); };
+    // Reserve a bounded worker slot before creating asynchronous cache work.
+    return readerWork(generation, function () {
+      return KV.memo(commentCache, JSON.stringify([b, i, c]), async function () {
+        if (!current()) throw commentCancelled();
+        var ls = (await linksOf(b, i, generation, current)).filter(function (l) { return String(l.targetTitle || '').indexOf(c) === 0; }), unique = new Map();
+        ls.forEach(function (l) {
+          var target = {}; ['targetTitle', 'targetLine', 'targetLineEnd', 'targetIsUserBook', 'targetCategoryId'].forEach(function (k) { if (l[k] != null) target[k] = l[k]; });
+          unique.set(JSON.stringify(target), target);
+        });
+        var targets = Array.from(unique.values()), html = [];
+        for (var a = 0; a < targets.length; a += 25) {
+          if (!current()) throw commentCancelled();
+          var data = KV.dataOf(await KV.call('library.getLinkContent', { links: targets.slice(a, a + 25) }, { isCurrent: current }));
+          (data && data.items || []).forEach(function (x) { html.push('<span class="f-centry">' + x.content + '</span>'); });
+        }
+        return html.join('');
+      });
+    }, current);
   }
   function lPrimary() { $('nxLDone').textContent = lSel != null ? '✓ סיימתי כאן' : (lIt && lIt.st === 1 ? '✓ נלמד · ללימוד הבא' : '✓ סיימתי · ללימוד הבא'); }
-  async function addLines(n) {
-    var lines = await bookLines(lP.b, lNext, n), box = $('nxLLines');
-    lines.forEach(function (t, k) {
-      var i = lNext + k, row = document.createElement('div'); row.className = 'f-line' + (lIt.fin && lIt.fin.i === i ? ' fin' : ''); row.dataset.i = i;
-      row.innerHTML = '<div class="f-text">' + t + '</div><div class="f-comms"></div>'; box.appendChild(row); fillComms(row);
-    });
-    lNext += lines.length; $('nxLMore').hidden = lines.length < n;
+  function addLines(n) {
+    if (learnLoading) return learnLoading;
+    if (!lP) return Promise.resolve();
+    var generation = learnGeneration, book = lP.b, from = lNext, item = lIt, box = $('nxLLines'), more = $('nxLMore');
+    if (more) more.disabled = true;
+    var operation = (async function () {
+      try {
+        var lines = await bookLines(book, from, n, generation);
+        if (!learnCurrent(generation) || !box.isConnected) return;
+        var fragment = document.createDocumentFragment(), rows = [];
+        lines.forEach(function (t, k) {
+          var i = from + k, row = document.createElement('div'); row.className = 'f-line' + (item.fin && item.fin.i === i ? ' fin' : ''); row.dataset.i = i;
+          row.innerHTML = '<div class="f-text">' + t + '</div><div class="f-comms"></div>'; fragment.appendChild(row); rows.push(row);
+        });
+        box.appendChild(fragment); observeCommentRows(rows);
+        lNext = from + lines.length; if (more) more.hidden = lines.length < n;
+      } catch (e) { if (learnCurrent(generation)) { toast('טעינת הטקסט נכשלה – נסה שוב'); if (more) more.hidden = false; } }
+      finally { if (learnCurrent(generation) && more) more.disabled = false; if (learnLoading === operation) learnLoading = null; }
+    })();
+    learnLoading = operation; return operation;
   }
   function fillComms(row) {
-    var i = +row.dataset.i, box = row.querySelector('.f-comms'); box.innerHTML = '';
+    var generation = learnGeneration, book = lP && lP.b, i = +row.dataset.i, box = row.querySelector('.f-comms');
+    var groups = row._kvComms || (row._kvComms = Object.create(null));
+    var failed = row._kvCommFailed || (row._kvCommFailed = Object.create(null)), version = commentVersion;
+    Object.keys(groups).forEach(function (c) { if (groups[c]) groups[c].hidden = !lComms[c]; });
+    if (!row._kvNear || document.hidden || !learnCurrent(row._kvGeneration)) return;
     Object.keys(lComms).filter(function (c) { return lComms[c]; }).forEach(function (c) {
-      var d = document.createElement('div'); d.className = 'f-cgroup'; d.innerHTML = '<span class="f-cname">' + esc(c) + ':</span><span class="f-loading">…</span>'; box.appendChild(d);
-      commOf(lP.b, i, c).then(function (h) { if (h) d.querySelector('.f-loading').outerHTML = h; else d.remove(); });
+      if (Object.prototype.hasOwnProperty.call(groups, c) || failed[c] === version) return;
+      if (readerJobs.length >= READER_QUEUE_LIMIT) { deferredRows.add(row); return; }
+      var d = document.createElement('div'); d.className = 'f-cgroup'; d.innerHTML = '<span class="f-cname">' + esc(c) + ':</span><span class="f-loading">…</span>'; groups[c] = d; box.appendChild(d);
+      commOf(book, i, c, generation, row).then(function (h) {
+        if (!learnCurrent(generation) || !row.isConnected) return;
+        var loading = d.querySelector('.f-loading');
+        if (h && loading) loading.outerHTML = h;
+        else if (!h) { d.remove(); groups[c] = null; } // remember an empty result too
+      }).catch(function (error) {
+        if (!learnCurrent(generation) || !row.isConnected) return;
+        d.remove(); delete groups[c];
+        if (error.code !== 'error.cancelled') failed[c] = version;
+        else if (commentCurrent(generation, row, c)) { deferredRows.add(row); scheduleComms(); }
+      });
     });
   }
   function drawChips() {
+    commentVersion++; pruneReaderJobs();
     var cs = Object.keys(lComms);
     $('nxLC').innerHTML = (cs.length ? '<span class="f-chips-label">מפרשים:</span>' : '') + cs.map(function (c) { return '<button class="f-chip' + (lComms[c] ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') +
       '<button class="f-chip f-pick" id="nxLPick">בחירת מפרשים…</button>';
   }
   async function openLearn(it) {
-    lIt = it; lSel = null; L.classList.add('on'); L.classList.toggle('is-mikra', ['פרשת השבוע', 'תהלים', 'תנ"ך'].indexOf(it.c) > -1); $('nxLB').innerHTML = '<div class="f-loading" style="padding:1em 0">טוען…</div>'; $('nxLP').hidden = true;
+    resetLearn(); var generation = learnGeneration;
+    lIt = it; lP = null; lSel = null; L.classList.add('on'); L.classList.toggle('is-mikra', ['פרשת השבוע', 'תהלים', 'תנ"ך'].indexOf(it.c) > -1); $('nxLB').innerHTML = '<div class="f-loading" style="padding:1em 0">טוען…</div>'; $('nxLP').hidden = true;
+    $('nxLC').replaceChildren(); $('nxLP').replaceChildren();
     $('nxLF').textContent = it.title; $('nxLT').textContent = ''; $('nxLD').textContent = hebFull(new Date()); lPrimary();
-    var p = it._p && !it._p.error ? it._p : await kvPortion(it); lP = p;
-    if (!p || p.error || p.soon) { $('nxLB').innerHTML = '<div class="f-missing">' + esc((p && p.error) || 'אין טקסט להצגה') + '</div>'; return; }
-    var useFin = it.fin && !(window.kvByDate && kvByDate(it));
-    if (useFin && it.fin.b !== p.b) p = lP = Object.assign({}, p, { b: it.fin.b, h: null, s: it.fin.i + 1, e: it.fin.i + 1 });
-    $('nxLT').textContent = (useFin && it._finLabel) || p.label || '';
-    lComms = {}; (p.comms || []).forEach(function (c, k) { lComms[c] = k === 0; }); drawChips();
-    var from = useFin ? it.fin.i + 1 : p.s; lNext = from;
-    var hIdx = useFin ? it._finHead : p.h;   // הכותרת של המקום שממנו ממשיכים, לא של ההספק המתוכנן
-    var head = hIdx != null && hIdx < from ? (await bookLines(p.b, hIdx, 1))[0] : '';
-    $('nxLB').innerHTML = (head ? '<div class="f-heading">' + String(head).replace(/<[^>]*>/g, '') + '</div>' : '') + '<div class="f-lines" id="nxLLines"></div><button class="btn btn-tonal f-more" id="nxLMore" hidden>עוד</button>';
-    await addLines(Math.min(Math.max(p.e - from + 1, 6), 60));
+    try {
+      var p = it._p && !it._p.error ? it._p : await kvPortion(it);
+      if (!learnCurrent(generation)) return;
+      lP = p;
+      if (!p || p.error || p.soon) { $('nxLB').innerHTML = '<div class="f-missing">' + esc((p && p.error) || 'אין טקסט להצגה') + '</div>'; return; }
+      var useFin = it.fin && !(window.kvByDate && kvByDate(it));
+      if (useFin && it.fin.b !== p.b) p = lP = Object.assign({}, p, { b: it.fin.b, h: null, s: it.fin.i + 1, e: it.fin.i + 1 });
+      $('nxLT').textContent = (useFin && it._finLabel) || p.label || '';
+      lComms = {}; (p.comms || []).forEach(function (c, k) { lComms[c] = k === 0; }); drawChips();
+      var from = useFin ? it.fin.i + 1 : p.s; lNext = from;
+      var hIdx = useFin ? it._finHead : p.h;
+      var head = hIdx != null && hIdx < from ? (await bookLines(p.b, hIdx, 1, generation))[0] : '';
+      if (!learnCurrent(generation)) return;
+      $('nxLB').innerHTML = (head ? '<div class="f-heading">' + esc(String(head).replace(/<[^>]*>/g, '')) + '</div>' : '') + '<div class="f-lines" id="nxLLines"></div><button class="btn btn-tonal f-more" id="nxLMore" hidden>עוד</button>';
+      await addLines(Math.min(Math.max(p.e - from + 1, 6), 60));
+    } catch (e) { if (learnCurrent(generation)) $('nxLB').innerHTML = '<div class="f-missing">טעינת הספר נכשלה – אפשר לנסות לפתוח אותו שוב.</div>'; }
   }
   $('nxLC').onclick = async function (e) {
     if (e.target.id === 'nxLPick') {   // רשימת כל המפרשים שיש לשורה הראשונה
       var pk = $('nxLP'); if (!pk.hidden) { pk.hidden = true; return; }
       pk.hidden = false; pk.innerHTML = '<div class="f-loading">…</div>';
-      var ls = await linksOf(lP.b, lNext > lP.s ? lP.s : lNext), names = {};
+      if (!lP) return; var generation = learnGeneration;
+      var ls; try { ls = await linksOf(lP.b, lNext > lP.s ? lP.s : lNext, generation); } catch (e) { if (learnCurrent(generation)) pk.textContent = 'טעינת המפרשים נכשלה'; return; }
+      if (!learnCurrent(generation)) return; var names = {};
       ls.forEach(function (l) { var n = String(l.targetTitle || '').split(' על ')[0]; if (n) names[n] = 1; });
       pk.innerHTML = Object.keys(names).map(function (n) { return '<button class="f-pick-item' + (lComms[n] ? ' on' : '') + '" data-pc="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') || '<div class="f-loading">לא נמצאו מפרשים</div>';
       return;
@@ -204,13 +376,14 @@
     lSel = was ? null : +row.dataset.i; if (!was) row.classList.add('sel'); lPrimary();
   };
   L.querySelector('.f-size').onclick = function (e) { var z = e.target.closest('[data-z]'); if (!z) return; lScale = Math.max(.7, Math.min(1.8, Math.round((lScale + (+z.dataset.z) * .1) * 10) / 10)); lApplyScale(); nx.lscale = lScale; saveNx(); };
-  $('nxLBack').onclick = function () { L.classList.remove('on'); };
+  $('nxLBack').onclick = closeLearn;
   $('nxLOpen').onclick = function () { if (lP && lP.b) KV.openAt(lP.b, lSel != null ? lSel : (lIt.fin ? lIt.fin.i + 1 : lP.s)); };
   $('nxLDone').onclick = function () {
-    if (lSel != null) { finishAt(lIt, lP.b, lSel); L.classList.remove('on'); return; }
+    if (!lIt || !lP) return;
+    if (lSel != null) { finishAt(lIt, lP.b, lSel); closeLearn(); return; }
     lIt.st = 1; render();
     var idx = items.indexOf(lIt), nxt = items.slice(idx + 1).find(function (x) { return !x.prayer && x.id !== 'po' && !x.personal && !x.outside; });
-    if (nxt) openLearn(nxt); else { L.classList.remove('on'); toast('סיימת את כל ההספק של היום – אשרינו!'); }
+    if (nxt) openLearn(nxt); else { closeLearn(); toast('סיימת את כל ההספק של היום – אשרינו!'); }
   };
   function finishAt(it, b, i) {
     if (window.kvDateBased && kvDateBased(it) && it.byDate !== false) it.byDate = false;
@@ -233,46 +406,65 @@
     setFin(m.it, { b: pl.b, i: pl.i, ovr: !m.same }); render(); toast('נשמר: ' + m.it.title); return true;
   }
   window.kvOnCtx = onCtx;
-  async function bgAlive() { var t = await KV.sget('bgAlive'); return t && Date.now() - t < 40000; }
-  async function applyDone() {
-    var q = await KV.sget('pendingDone'); if (!Array.isArray(q) || !q.length) return;
-    if (items.some(function (x) { return !x.prayer && x.id !== 'po' && !x.personal && !x._p; })) { await kvRefreshLabels(); }   // מחכים שההספקים יחושבו
-    await KV.sset('pendingDone', []);
-    var today = iso(new Date()), ask = [], seen = {};
-    q.forEach(function (x) {
-      var key = x.b + '|' + x.i; if (seen[key]) return; seen[key] = 1;   // אותו סימון שנרשם פעמיים
-      var it = x.id ? items.find(function (y) { return y.id === x.id; }) : null;
-      if (!it && !x.ask) { var m = SPK.match(items, x.b); if (m && !m.comm) { it = m.it; x.ovr = !m.same; } }
-      if (!it) { ask.push(x); return; }
-      setFin(it, x);
-    });
-    render(); if (q.length > ask.length) toast('נשמר המקום שבו סיימת');
-    if (ask.length) askWhich(ask);
+  var drainingDone = null, askingDone = false;
+  function applyDone() {
+    if (drainingDone) return drainingDone;
+    if (askingDone) return Promise.resolve();
+    drainingDone = (async function () {
+      var q = await SPK.pendingDone(); if (!q.length) return;
+      if (items.some(function (x) { return !x.prayer && x.id !== 'po' && !x.personal && !x._p; })) await kvRefreshLabels();
+      var ask = [], applied = [];
+      q.forEach(function (x) {
+        var it = x.id ? items.find(function (y) { return y.id === x.id; }) : null;
+        if (!it && !x.ask) { var m = SPK.match(items, x.b); if (m && !m.comm) { it = m.it; x.ovr = !m.same; } }
+        if (!it) { ask.push(x); return; }
+        setFin(it, x); applied.push(x);
+      });
+      if (applied.length) {
+        render(); window.kvSave && kvSave();
+        if (window.kvFlushSave && !(await kvFlushSave())) { toast('שמירת המקום נכשלה – הסימון ממתין לניסיון נוסף'); return; }
+        await SPK.ackDone(applied); toast('נשמר המקום שבו סיימת');
+      }
+      if (ask.length) { askingDone = true; askWhich(ask); }
+    })().catch(function () { toast('טעינת הסימונים נכשלה – אפשר לנסות שוב בפתיחת התוסף'); }).finally(function () { drainingDone = null; });
+    return drainingDone;
   }
   function setFin(it, x) {
+    // A crash between state acknowledgment and queue removal replays safely.
+    if (it.fin && ((x.operationId && it.fin.operationId === x.operationId) || (x.ts && it.fin.ts > x.ts))) return;
     if (window.kvDateBased && kvDateBased(it) && it.byDate !== false) it.byDate = false;   /* 0.9.1: "סיימתי כאן" – בכל תוכנית, הלימוד הבא ממשיך מהמקום הזה */
     if (x.ovr && !(window.kvByDate && kvByDate(it))) { it.bookOverride = { bookId: x.b, title: x.b }; if (window.kvRefreshLabels) setTimeout(kvRefreshLabels, 0); }   // סומן במסכת/ספר אחר – התוכנית עוברת לשם
     if (window.kvMarkStart) kvMarkStart(it, x.b);
-    var d = iso(new Date(x.ts || Date.now())); it.fin = { b: x.b, i: x.i, d: d, ts: x.ts || Date.now() };   /* ts – לשבוע של החזרות (מוצאי שבת) */ if (d === iso(new Date()) && !it.st) it.st = 1;
+    var d = iso(new Date(x.ts || Date.now())); it.fin = { b: x.b, i: x.i, d: d, ts: x.ts || Date.now(), operationId: x.operationId };   /* ts – לשבוע של החזרות (מוצאי שבת) */ if (d === iso(new Date()) && !it.st) it.st = 1;
   }
   /* סימון שלא זוהה – שואלים לאיזה לימוד הוא שייך */
   function askWhich(list) {
-    var x = list.shift(); if (!x) return;
+    var x = list.shift(); if (!x) { askingDone = false; return; }
     var L = items.filter(function (y) { return !y.prayer && y.id !== 'po' && !y.outside; });
     var o = document.createElement('div'); o.className = 'ov on';
     o.innerHTML = '<div class="modal" style="width:min(440px,100%)"><div class="mh"><b>לאיזה לימוד זה שייך?</b></div><div class="mb"><div class="hint" style="margin-bottom:8px">סימנת "סיימתי כאן" ב' + esc(x.b) + '</div>' +
       L.map(function (y) { return '<button class="btn" style="display:block;width:100%;margin:4px 0;text-align:start" data-pick="' + esc(y.id) + '">' + esc(y.title) + '</button>'; }).join('') +
       '</div><div class="mf"><span class="sp"></span><button class="btn" data-skip>לא שייך</button></div></div>';
     document.body.appendChild(o);
-    o.addEventListener('click', function (e) {
-      var p = e.target.closest('[data-pick]'), sk = e.target.closest('[data-skip]'); if (!p && !sk) return;
-      if (p) { var it = items.find(function (y) { return y.id === p.dataset.pick; }); if (it) { x.ovr = true; setFin(it, x); render(); toast('נשמר: ' + it.title); } }
-      o.remove(); askWhich(list);
+    var saving = false;
+    o.addEventListener('click', async function (e) {
+      var p = e.target.closest('[data-pick]'), sk = e.target.closest('[data-skip]'); if ((!p && !sk) || saving) return;
+      saving = true;
+      try {
+        if (p) {
+          var it = items.find(function (y) { return y.id === p.dataset.pick; }); if (!it) return;
+          x.ovr = true; setFin(it, x); render(); window.kvSave && kvSave();
+          if (window.kvFlushSave && !(await kvFlushSave())) { toast('שמירת המקום נכשלה – נסה שוב'); return; }
+        }
+        await SPK.ackDone([x]); if (p) toast('נשמר: ' + it.title);
+        o.remove(); askWhich(list);
+      } catch (error) { toast('אישור הסימון נכשל – נסה שוב'); }
+      finally { saving = false; }
     });
   }
   if (KV.HAS) {
     SPK.registerMenu();
-    Otzaria.on('reader.context_menu_item_clicked', async function (ev) { if (!ev || ev.itemId !== 'spekim-done') return; if (!(await bgAlive())) await SPK.done(SPK.ctxPlace(ev)); setTimeout(applyDone, 1500); });
+    Otzaria.on('reader.context_menu_item_clicked', async function (ev) { if (!ev || ev.itemId !== 'spekim-done') return; await SPK.done(SPK.ctxPlace(ev)); setTimeout(applyDone, 1500); });
   }
 
   /* ---------- כרטיס קניין: חלוקה ואיפה אני עומד ---------- */
@@ -327,14 +519,14 @@
     '<div class="hint">בכל ספר אפשר לדלג לכל מקום, וללחוץ לחיצה ימנית על פסקה – "סיימתי את הלימוד כאן". משם תמשיך בפעם הבאה.</div></div>' +
     '<div class="f"><label class="l">סוג הקניין</label><div class="nx-two"><button class="nx-opt on" data-pt="k"><b>קבוע</b><span>יום שלא סומן ייחשב בסוף היום "לא בוצע"</span></button><button class="nx-opt" data-pt="m"><b>מזדמן</b><span>יום שלא סומן לא נספר באחוזים</span></button></div></div>' +
     '<div class="nx-row"><b>להציע סיכום בסוף?</b><span class="sp"></span><button class="sw on" id="nxPSum"></button></div>');
-  var pT = 'k', sT = null;
+  var pT = 'k', sT = null, searchGeneration = 0;
   pb.addEventListener('click', function (e) { var o = e.target.closest('[data-pt]'); if (o) { pT = o.dataset.pt; pb.querySelectorAll('[data-pt]').forEach(function (x) { x.classList.toggle('on', x === o); }); } });
   $('nxPSum').onclick = function () { this.classList.toggle('on'); };
-  $('nxPBook').oninput = function () { var v = this.value.trim(); clearTimeout(sT); if (!v) { $('nxPSugg').innerHTML = ''; return; }
-    sT = setTimeout(async function () { var r = await KV.searchBooks(v, 8); $('nxPSugg').innerHTML = r.map(function (x) { return '<button data-b="' + esc(x.title || x.bookId) + '">' + esc(x.title || x.bookId) + '</button>'; }).join(''); }, 250); };
+  $('nxPBook').oninput = function () { var v = this.value.trim(), generation = ++searchGeneration; clearTimeout(sT); if (!v) { $('nxPSugg').innerHTML = ''; return; }
+    sT = setTimeout(async function () { var r = await KV.searchBooks(v, 8); if (generation !== searchGeneration || $('nxPBook').value.trim() !== v || !$('persOv').classList.contains('on')) return; $('nxPSugg').innerHTML = r.map(function (x) { return '<button data-b="' + esc(x.title || x.bookId) + '">' + esc(x.title || x.bookId) + '</button>'; }).join(''); }, 250); };
   $('nxPSugg').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; $('nxPBook').value = b.dataset.b; if (!$('persName').value) $('persName').value = b.dataset.b; $('nxPSugg').innerHTML = ''; };
   var _openPers = window.openPers;
-  window.openPers = function () { _openPers(); $('nxPBook').value = ''; $('nxPSugg').innerHTML = ''; };
+  window.openPers = function () { searchGeneration++; clearTimeout(sT); _openPers(); $('nxPBook').value = ''; $('nxPSugg').innerHTML = ''; };
   $('persSave').onclick = function () {
     var v = $('persName').value.trim(); if (!v) { toast('כתוב שם לקניין'); return; }
     var at = items.findIndex(function (x) { return x.prayer; }), bk = $('nxPBook').value.trim();
@@ -347,7 +539,7 @@
   $('approve').textContent = 'אשר סיכום';
   $('saved').textContent = 'הסיכום יישמר כשתלחץ "אשר סיכום". הטיוטה לא נמחקת כשעוברים בין חלונות.';
   $('sumText').addEventListener('input', function (e) { e.stopImmediatePropagation(); if (curItem) drafts[curItem.id] = this.value; $('saved').textContent = 'הסיכום יישמר כשתלחץ "אשר סיכום". הטיוטה לא נמחקת כשעוברים בין חלונות.'; }, true);
-  function keepDraft() { if (curItem && $('sumOv').classList.contains('on')) KV.sset('drafts', drafts); }
+  async function keepDraft() { if (curItem && $('sumOv').classList.contains('on')) { if (window.kvFlushEditor && !(await kvFlushEditor())) return; await KV.sset('drafts', drafts); } }
   document.addEventListener('visibilitychange', keepDraft); window.addEventListener('blur', keepDraft);
 
   /* ---------- תצוגת התפילה ---------- */
@@ -394,7 +586,7 @@
   $('nxAddSed').onclick = function () { nx.k.sedarim.push(['20:00', '22:00']); drawK(); };
   $('nxKDays').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) { nx.k.days[+b.dataset.d] = nx.k.days[+b.dataset.d] ? 0 : 1; drawK(); } };
   $('nxKT').onclick = function () { this.classList.toggle('on'); };
-  $('nxKSave').onclick = function () { nx.k.timerCounts = $('nxKT').classList.contains('on'); nx.k.goal = $('nxGN').checked ? (+$('nxGV').value || null) : null; saveNx(); close('nxKOv'); renderBoard(); toast('ההגדרות נשמרו'); };
+  $('nxKSave').onclick = async function () { nx.k.timerCounts = $('nxKT').classList.contains('on'); nx.k.goal = $('nxGN').checked ? (+$('nxGV').value || null) : null; if (!(await saveNx())) return; close('nxKOv'); renderBoard(); toast('ההגדרות נשמרו'); };
   $('nxKBtn').onclick = function () { close('nxSetOv'); drawK(); open('nxKOv'); };
   window.kvOpenKollel = function () { drawK(); open('nxKOv'); };
 
@@ -406,7 +598,31 @@
     else if (ds === td && idy < td) m += nowMin();
     else if (ds > idy && ds < td) m += 1440; }
     return m; }
-  async function reloadNx() { var s = await KV.sget('nx'); if (s && s.k) { Object.assign(nx.k, s.k); if (s.timerMin) nx.timerMin = s.timerMin; } }
+  async function reloadNx() {
+    // A resume read must not replace edits made while the bridge is responding.
+    // Retry a small number of times; continuous editing keeps the local state.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      var writes = nxWrites; await writes;
+      if (writes !== nxWrites) continue;
+      var before = JSON.stringify(nx), acknowledged = nxSaved;
+      var s = await KV.sget('nx');
+      if (writes !== nxWrites || acknowledged !== nxSaved || before !== JSON.stringify(nx)) continue;
+      var dirty = []; nxChanges(nxSaved, nx, [], dirty);
+      var fresh = copyValue(nxDefaults);
+      if (s && typeof s === 'object') Object.keys(s).forEach(function (k) {
+        if (k === 'k' || k === 'pray') Object.assign(fresh[k], s[k]); else fresh[k] = copyValue(s[k]);
+      });
+      nxSaved = copyValue(fresh);
+      dirty.forEach(function (change) {
+        var target = fresh, path = change.path;
+        for (var i = 0; i < path.length - 1; i++) target = target[path[i]] = target[path[i]] || {};
+        if (change.value === undefined) delete target[path[path.length - 1]]; else target[path[path.length - 1]] = copyValue(change.value);
+      });
+      Object.keys(nx).forEach(function (k) { delete nx[k]; }); Object.assign(nx, fresh);
+      return true;
+    }
+    return false;
+  }
   async function punch() { var was = !!nx.k.inAt; var m = await SPK.punch(); await reloadNx(); toast(m); renderBoard(); if (nx.prayRemind === false) return; if (was && !nx.k.inAt) prayAfter(); else if (!was && nx.k.inAt) prayBefore(); }
   /* 0.9.1: ביציאה מהכולל – תזכורת לתפילה אחרי הלימוד */
   modal('nxPrayAfterOv', '', '<div style="font-size:17px;font-weight:700;text-align:center;padding:8px 0">אל תשכח תפילה אחרי הלימוד</div>', '<span class="sp"></span><button class="btn pri" data-close="nxPrayAfterOv">סגור</button>', 380);
@@ -421,7 +637,7 @@
     var id = ev && ev.itemId; if (!id) return;
     if (id === 'spk-set') { clockRet = (ev.currentBookId != null) ? { b: ev.currentBookId, i: ev.currentIndex } : null; openClock(); return; }
     if (id === 'kviut-open') { bt.click(); return; }
-    if (await bgAlive()) return;   // דף הרקע מטפל בשעון ובכניסה/יציאה
+    // The host delivers targeted toolbar events to one runtime (background preferred).
     if (id === 'spk-add3') { if (await SPK.timerAdd(3)) toast('נוספו 3 דקות'); return; }
     if (id === 'spk-k') { punch(); return; }
     if (id === 'kviut-main' || id === 'spk-run') { await SPK.timerToggle(); toast((await SPK.timerRunning()) ? 'הטיימר פועל' : 'הטיימר הושהה'); }
@@ -452,11 +668,10 @@
     var f = await KV.sget('openClock'); if (!f || !f.ts || Date.now() - f.ts > 30000) return;
     await KV.sset('openClock', null); if (!$('nxClkOv').classList.contains('on')) openClock();
   }
-  setInterval(function () { if (!document.hidden) clockFlag(); }, 1200);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) clockFlag(); });
   if (KV.HAS) Otzaria.on('plugin.resumed', clockFlag);
   if (KV.HAS) Otzaria.on('plugin.page_opened', function (ev) {   // פריטי תפריט שפותחים את התוסף
-    var pm = ev && ev.param; if (pm === 'spk-set') setTimeout(function () { toolbarClick({ itemId: 'spk-set' }); }, 200); else if (pm === 'board') bt.click();
+    var pm = ev && ev.param; if (pm === 'spk-set') Promise.resolve(window.kvNxBoot).then(function () { return clockFlag().then(function () { toolbarClick({ itemId: 'spk-set' }); }); }); else if (pm === 'board') bt.click();
   });
 
   /* ---------- לוח חודשי ---------- */
@@ -573,7 +788,7 @@
     h += '<button class="btn" id="nxAddS" style="margin-top:6px">+ הוסף כניסה ויציאה</button><div style="margin-top:6px"><b>סך הכל: ' + hmw(dayMin(bSel)) + '</b></div></div></div>';
     $('nxDet').innerHTML = h;
   }
-  $('nxDet').onchange = function (e) { var t = e.target; if (t.dataset.i == null) return; daySes(bSel)[+t.dataset.i][+t.dataset.j] = t.value = normT(t.value); saveNx(); renderBoard(); toast('התיקון נשמר'); };
+  $('nxDet').onchange = async function (e) { var t = e.target; if (t.dataset.i == null) return; daySes(bSel)[+t.dataset.i][+t.dataset.j] = t.value = normT(t.value); if (!(await saveNx())) return; renderBoard(); toast('התיקון נשמר'); };
   $('nxDet').onclick = function (e) { var r = e.target.closest('[data-rm]'); if (r) { daySes(bSel).splice(+r.dataset.rm, 1); saveNx(); renderBoard(); } if (e.target.id === 'nxAddS') { daySes(bSel).push(['16:00', '18:00']); saveNx(); renderBoard(); } };
 
   /* שורת פתיחה בלוח: מאמר חז"ל, קישור לתוך הגמרא (סוטה ה ע"ב) */
@@ -701,7 +916,7 @@
   function showForgot() { var e = tt((lastEnd() || 0) % 1440); $('nxFgT').textContent = 'אתה רשום בכולל מאז ' + (nx.k.inAt || '16:05') + ', והכולל הסתיים ב־' + e + '.'; $('nxFgV').value = e; open('nxForgotOv'); }
   window.kvForgot = showForgot;
   $('nxFgStay').onclick = function () { close('nxForgotOv'); nx.k.snooze = iso(new Date()); saveNx(); };
-  $('nxFgSave').onclick = function () { var v = normT($('nxFgV').value); if (nx.k.inAt && v !== nx.k.inAt) daySes(nx.k.inDay || iso(new Date())).push([nx.k.inAt, v]); nx.k.inAt = null; saveNx(); syncToolbar(); close('nxForgotOv'); renderBoard(); toast('נשמרה יציאה ב־' + v); prayAfter(); };
+  $('nxFgSave').onclick = async function () { var v = normT($('nxFgV').value); if (nx.k.inAt && v !== nx.k.inAt) daySes(nx.k.inDay || iso(new Date())).push([nx.k.inAt, v]); nx.k.inAt = null; if (!(await saveNx())) return; syncToolbar(); close('nxForgotOv'); renderBoard(); toast('נשמרה יציאה ב־' + v); prayAfter(); };
   setInterval(function () { if (nx.k.inAt && nx.k.snooze !== iso(new Date()) && forgotDue() && !$('nxForgotOv').classList.contains('on')) showForgot(); }, 60000);
 
   /* סוף זמן: גלינג גלינג + קונפטי (כשהתוסף מוצג) */
@@ -731,15 +946,15 @@
   /* ---------- סנכרון עם ההערות שבספר ----------
      הערה שכתבת היום בספר של לימוד שסימנת "בוצע" – נכנסת כסיכום של אותו יום (אם עוד אין סיכום). */
   var notesState = { seen: {}, day: {}, skip: [] };
-  async function loadNotesState() { var v = await KV.sget('noteSync'); if (v && typeof v === 'object') notesState = { seen: v.seen || {}, day: v.day || {}, skip: v.skip || [] }; }
+  async function loadNotesState() { if (window.kvNotesOff && kvNotesOff()) return; var v = await KV.sget('noteSync'); if (v && typeof v === 'object') notesState = { seen: v.seen || {}, day: v.day || {}, skip: v.skip || [] }; }
   function saveNotesState() { KV.sset('noteSync', notesState); }
   async function listNotes(b) { var r = await KV.call('notes.list', { bookId: b }); var d = r && r.success && r.data; return Array.isArray(d) ? d : (d && Array.isArray(d.notes) ? d.notes : []); }
   function noteDate(n) { var v = n.updatedAt || n.modifiedAt || n.lastModified || n.createdAt || n.created || n.date; if (!v) return null; var d = new Date(v); return isNaN(d) ? null : iso(d); }
   async function snapNotes(b) {   // תמונת מצב של ההערות בספר, פעם ביום – כדי לזהות מה נכתב היום
-    var t = iso(new Date()); if (!b || notesState.day[b] === t) return;
+    var t = iso(new Date()); if ((window.kvNotesOff && kvNotesOff()) || !b || notesState.day[b] === t) return;
     var ns = await listNotes(b); notesState.seen[b] = ns.map(function (n) { return String(n.id); }); notesState.day[b] = t; saveNotesState();
   }
-  window.kvNoteSeen = function (b, text) { notesState.skip.push(String(text).slice(0, 80)); notesState.skip = notesState.skip.slice(-50); saveNotesState(); };
+  window.kvNoteSeen = function (b, text) { if (window.kvNotesOff && kvNotesOff()) return; notesState.skip.push(String(text).slice(0, 80)); notesState.skip = notesState.skip.slice(-50); saveNotesState(); };
   /* כל הערה שנכתבה היום בספר של הלימוד – נכנסת לסיכומים כרשומה נפרדת "מהערה בספר" של אותו יום.
      לא נוגעים בסיכום שכתבת בעצמך. הערה שנכנסה פעם אחת – לא נכנסת שוב. */
   function noteTxt(n) { return String(n.contentPlain || n.content || '').replace(/<[^>]*>/g, '').trim(); }
@@ -779,18 +994,24 @@
     });
   };
   var _openReader2 = window.openReader;
-  window.openReader = async function (it) { var b = (it.fin && it.fin.b) || (it._p && it._p.b); if (b) snapNotes(b); return _openReader2(it); };
+  window.openReader = async function (it) { var b = (it.fin && it.fin.b) || (it._p && it._p.b); if (b && !(window.kvNotesOff && kvNotesOff())) snapNotes(b); return _openReader2(it); };
   if (KV.HAS) Otzaria.on('plugin.resumed', function () { setTimeout(syncNotes, 800); });
 
   /* ---------- טעינה ---------- */
+  var nxBootRun = null, resolveNxBoot, rejectNxBoot;
+  window.kvNxBoot = new Promise(function (resolve, reject) { resolveNxBoot = resolve; rejectNxBoot = reject; });
+  window.kvNxBoot.catch(function () {});
   async function nxBoot() {
+    await window.kvBoot;
     var s = await KV.sget('nx'); if (s) { Object.keys(s).forEach(function (k) { if (k === 'k' || k === 'pray') Object.assign(nx[k], s[k]); else nx[k] = s[k]; }); }
+    nxSaved = copyValue(nx);
+    window.kvListRevision = (window.kvListRevision || 0) + 1;
     applyPray(); lScale = nx.lscale || 1; lApplyScale(); syncToolbar();
-    for (var w = 0; w < 50 && !items.length && !document.querySelector('#setup.on'); w++) await new Promise(function (r) { setTimeout(r, 100); });
     render(); renderMus(); KV.clearOurHighlights && KV.clearOurHighlights();   // ניקוי מרקור ישן של גרסאות קודמות
     if (items.length && !document.querySelector('#setup.on')) bt.click();
-    await applyDone(); checkMonth(); await loadNotesState(); setTimeout(syncNotes, 1500);
+    await applyDone(); checkMonth(); await clockFlag(); if (!(window.kvNotesOff && kvNotesOff())) { await loadNotesState(); setTimeout(syncNotes, 1500); }
   }
   if (KV.HAS) Otzaria.on('plugin.resumed', async function () { await reloadNx(); await applyDone(); if ($('v-board').classList.contains('on')) renderBoard(); });
-  if (KV.HAS) Otzaria.on('plugin.boot', function () { setTimeout(nxBoot, 300); }); else setTimeout(nxBoot, 300);
+  function beginNxBoot() { if (!nxBootRun) nxBootRun = nxBoot().then(resolveNxBoot, rejectNxBoot); return nxBootRun; }
+  if (KV.HAS) Otzaria.on('plugin.boot', beginNxBoot); else setTimeout(beginNxBoot, 0);
 })();

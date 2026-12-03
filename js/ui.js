@@ -20,10 +20,14 @@ function toast(t){var e=$('toast');e.textContent=t;e.classList.add('on');clearTi
 
 /* ============ רשימה ============ */
 function addPBtn(){ var b=document.createElement('button'); b.className='addPersonal'; b.id='addPersonalTop'; b.innerHTML='<span class="plus">+</span>הוסף קניין אישי'; b.onclick=openPers; return b; }
-function render(){ setTimeout(function(){ try{renderSched();}catch(e){} },0);
-  var L=$('list'); L.innerHTML='';
+function render(){
+  var L=$('list'), old=new Map(), wanted=[];
+  Array.from(L.children).forEach(function(row){if(row.classList.contains('item')) old.set(row.dataset.id,row); else if(row.classList.contains('v7mark')) row.remove();});
+  var add=L.querySelector('#addPersonalTop')||addPBtn();
+  if(!items.some(function(x){return x.id==='pr';})) wanted.push(add);
   items.forEach(function(it){
-    var d=document.createElement('div'); d.className='item'+(it.open?' open':''); d.dataset.id=it.id;
+    var d=old.get(it.id), isNew=!d;
+    var rowClass='item'+(it.open?' open':'');
     var chips='';
     var isPr=it.prayer||it.id==='po';
     if(isPr){ chips='<div class="prayers">'+kvPrayerInline(it)+'</div>'; }
@@ -31,17 +35,28 @@ function render(){ setTimeout(function(){ try{renderSched();}catch(e){} },0);
       chips='<div class="prayers">'+PRAYER_FIXED.map(function(p){return '<span class="pchip fixed">'+p+'</span>';}).join('')+
         PRAYER_OPT.map(function(p){return '<button class="pchip'+(it.opts.indexOf(p)>-1?' on':'')+'" data-opt="'+p+'">'+(it.opts.indexOf(p)>-1?'✓ ':'+ ')+p+'</button>';}).join('')+'</div>';
     }
-    d.innerHTML=
+    var showPct=!isPr&&(window.kvTypeOn?kvTypeOn(it,window.kvViewDs||(window.kvIso?kvIso(new Date()):'')):(it.t||'k'))!=='m', pct=showPct?calcPct(it.id):null;
+    var html=
       '<span class="grip" title="גרור לשינוי סדר"><svg viewBox="0 0 16 22"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="5" cy="11" r="1.6"/><circle cx="11" cy="11" r="1.6"/><circle cx="5" cy="17" r="1.6"/><circle cx="11" cy="17" r="1.6"/></svg></span>'+
       '<button class="box s'+it.st+'" title="'+ST_NAME[it.st]+'">'+(CHECK[it.st]||'')+'</button>'+
       '<div class="info"'+(isPr?' data-toggle="1" style="cursor:pointer"':'')+'><div class="ttl"'+(isPr?'':' title="לחץ לפרטים, סיכומים ושינוי שם"')+'>'+kvIcon(it)+it.title+' <span class="cat">'+it.cat+'</span></div><div class="sub">'+it.sub+'</div>'+kvToday(it)+
         (isPr?'<button class="more">'+(it.open?'מזער ▲':'הצג את התפילה ▼')+'</button>':'')+'</div>'+
-      '<span class="pct" style="color:'+color(calcPct(it.id))+'">'+calcPct(it.id)+'%</span>'+
+      (showPct?'<span class="pct" style="color:'+color(pct)+'">'+pct+'%</span>':'')+
       '<div class="acts">'+(it.st&&!isPr?'<button class="btn sum">סיכום</button>':'')+(it.personal||it.outside||isPr?'':'<button class="btn pri open">פתח באוצריא</button>')+'</div>'+chips;
-    L.appendChild(d);
-    if(it.prayer && it.id==='pr') L.appendChild(addPBtn());
+    var signature=html+'|'+JSON.stringify(it)+'|'+(window.kvViewDs||'')+'|'+(window.kvListRevision||0);
+    if(isNew||d._kvSignature!==signature){
+      var focused=d&&d.contains(document.activeElement)?Array.from(d.querySelectorAll('button,a,input,select,textarea,[tabindex]')).indexOf(document.activeElement):-1;
+      var row=document.createElement('div'); row.className=rowClass; row.dataset.id=it.id; row.innerHTML=html; row._kvSignature=signature;
+      if(d&&d.parentNode===L) L.replaceChild(row,d);
+      if(focused>=0){var target=row.querySelectorAll('button,a,input,select,textarea,[tabindex]')[focused];if(target) target.focus({preventScroll:true});}
+      d=row;
+    }
+    wanted.push(d);
+    if(it.prayer && it.id==='pr') wanted.push(add);
   });
-  if(!items.some(function(x){return x.id==='pr';})) L.insertBefore(addPBtn(), L.firstChild);
+  var keep=new Set(wanted);
+  Array.from(L.children).forEach(function(row){if(!keep.has(row)) row.remove();});
+  wanted.forEach(function(row,index){if(L.children[index]!==row) L.insertBefore(row,L.children[index]||null);});
 }
 $('list').addEventListener('click',function(e){
   var row=e.target.closest('.item'); if(!row) return;
@@ -282,9 +297,14 @@ function balloons(){
     box.appendChild(b); setTimeout((function(el){return function(){el.remove();};})(b),11000);
   }
 }
-var cv=$('confetti'),cx=cv.getContext('2d'),parts=[],anim=null;
-function sizeCv(){cv.width=innerWidth;cv.height=innerHeight;} addEventListener('resize',sizeCv); sizeCv();
+var cv=$('confetti'),cx=null,parts=[],anim=null;
+cv.width=0;cv.height=0;
+function sizeCv(){if(anim){cv.width=innerWidth;cv.height=innerHeight;}} addEventListener('resize',sizeCv);
+function releaseConfetti(){if(anim) cancelAnimationFrame(anim);anim=null;parts=[];cv.width=0;cv.height=0;cx=null;}
+document.addEventListener('visibilitychange',function(){if(document.hidden) releaseConfetti();});
 function confetti(){
+  if(document.hidden||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  if(!cx){cv.width=innerWidth;cv.height=innerHeight;cx=cv.getContext('2d');}
   for(var i=0;i<130;i++){var star=Math.random()<.2;
     parts.push({x:Math.random()*cv.width,y:-20-Math.random()*cv.height*.6,w:6+Math.random()*6,h:8+Math.random()*8,vy:1.8+Math.random()*3,vx:-1.5+Math.random()*3,r:Math.random()*6,vr:-.15+Math.random()*.3,c:star?'#f6cf4f':colors[i%colors.length],star:star,ph:Math.random()*6});}
   if(!anim) loop();
@@ -298,7 +318,7 @@ function loop(){
     else{cx.scale(1,Math.abs(Math.cos(p.ph*.4))+.2);cx.fillRect(-p.w/2,-p.h/2,p.w,p.h);}
     cx.restore();});
   parts=parts.filter(function(p){return p.y<cv.height+30;});
-  if(parts.length) anim=requestAnimationFrame(loop); else {anim=null;cx.clearRect(0,0,cv.width,cv.height);}
+  if(parts.length) anim=requestAnimationFrame(loop); else releaseConfetti();
 }
 var celeb=$('celebrate'),celebT=null;
 function closeC(){celeb.classList.add('hide');setTimeout(function(){celeb.classList.remove('show','hide');},380);}
