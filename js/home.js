@@ -248,6 +248,7 @@
     document.querySelectorAll('#list .cat').forEach(function (c) { if (c.textContent === 'פרשת השבוע') c.textContent = 'מקרא'; });
     if (!D.tourDone && items.length && !document.querySelector('#setup.on')) setTimeout(startTour, 900);
   }
-  if (KV.HAS) Otzaria.on('plugin.boot', function () { setTimeout(homeBoot, 700); }); else setTimeout(homeBoot, 700);
+  window.kvHomeBoot = Promise.resolve(window.kvNxBoot || window.kvBoot).then(homeBoot);
+  window.kvHomeBoot.catch(function () {});
   if (KV.HAS) Otzaria.on('plugin.resumed', async function () { await ensureSystemNotes(); renderNotes(); });
 })();

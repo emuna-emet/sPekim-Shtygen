@@ -166,8 +166,12 @@
 
   /* ---------- תוספות לתפילה: תהלים יומי, פרקי אבות (רק בעונה) ---------- */
   var TH = 'תהלים יומי', AV = 'פרקי אבות';
-  function luachOn(v, ds) { var L = window.SPK_LUACH, o = L && L.v[v]; if (!o) return null; var i = Math.round((fromIso(ds) - fromIso(L.from)) / 864e5); if (i < 0 || i >= o.days.length) return null; var k = o.days[i]; return k < 0 ? null : o.items[k]; }
-  function avotWeek() { var d = new Date(), k = (6 - d.getDay() + 7) % 7; return luachOn('avot', addD(today(), k)); }   // השבת הקרובה
+  async function luachOn(v, ds) {
+    var L = window.SPK_LUACH;
+    return L ? L.at(v, ds) : null;
+  }
+  function avotDate() { var d = new Date(), k = (6 - d.getDay() + 7) % 7; return addD(today(), k); }
+  function avotWeek() { return luachOn('avot', avotDate()); }   // השבת הקרובה
   async function chapters(bookNames, from, to, title) {
     var b = null; for (var i = 0; i < bookNames.length && !b; i++) b = await KV.findBook(bookNames[i]);
     if (!b) return '<div class="sub">לא נמצא באוצריא</div>';
@@ -182,13 +186,13 @@
   var dynCache = {};
   window.kvOptDyn = {};
   kvOptDyn[TH] = async function () {
-    var x = luachOn('psalms', today()); if (!x) return '<div class="sub">אין היום</div>';
+    var x; try { x = await luachOn('psalms', today()); } catch (e) { return '<div class="sub">לא הצלחתי לטעון את הלוח – נסה שוב</div>'; } if (!x) return '<div class="sub">אין היום</div>';
     var key = TH + today(); if (dynCache[key]) return dynCache[key];
     var c = x[2].c, h = '<div class="sub" style="margin-bottom:6px">' + esc(x[0]) + '</div>' + await chapters(['תהלים', 'תהילים'], c[0], c[1], function (n) { return 'מזמור ' + KV.numToHeb(n); });
     return (dynCache[key] = h);
   };
   kvOptDyn[AV] = async function () {
-    var x = avotWeek(); if (!x) return '<div class="sub">פרקי אבות נקראים בשבתות הקיץ – מפסח עד ראש השנה</div>';
+    var x; try { x = await avotWeek(); } catch (e) { return '<div class="sub">לא הצלחתי לטעון את הלוח – נסה שוב</div>'; } if (!x) return '<div class="sub">פרקי אבות נקראים בשבתות הקיץ – מפסח עד ראש השנה</div>';
     var key = AV + x[0]; if (dynCache[key]) return dynCache[key];
     var c = x[2].c, h = '<div class="sub" style="margin-bottom:6px">' + esc(x[0]) + ' – לשבת הקרובה</div>' + await chapters(['משנה אבות', 'פרקי אבות'], c[0], c[c.length - 1], function (n) { return 'פרק ' + KV.numToHeb(n); });
     return (dynCache[key] = h);
@@ -197,7 +201,7 @@
     if (!window.PRAYER_OPT) return;
     var ti = PRAYER_OPT.indexOf('תיקון הכללי');
     if (PRAYER_OPT.indexOf(TH) < 0) PRAYER_OPT.splice(ti + 1, 0, TH);
-    var ai = PRAYER_OPT.indexOf(AV), season = !!avotWeek();
+    var ai = PRAYER_OPT.indexOf(AV), season = !!(window.SPK_LUACH && SPK_LUACH.hasDay('avot', avotDate()));
     if (season && ai < 0) PRAYER_OPT.splice(PRAYER_OPT.indexOf(TH) + 1, 0, AV); else if (!season && ai > -1) PRAYER_OPT.splice(ai, 1);
   }
 
@@ -214,9 +218,16 @@
     render();
     if (window.kvWeekly) kvWeekly();
   }
-  setInterval(function () { if (!document.hidden && window.kvWeekly) kvWeekly(); }, 10 * 60000);
+  var weeklyTimer = null;
+  function scheduleWeekly() {
+    clearTimeout(weeklyTimer); weeklyTimer = null;
+    if (!document.hidden) weeklyTimer = setTimeout(function () { if (window.kvWeekly) kvWeekly(); scheduleWeekly(); }, 10 * 60000);
+  }
+  document.addEventListener('visibilitychange', scheduleWeekly);
+  addEventListener('pagehide', function () { clearTimeout(weeklyTimer); weeklyTimer = null; });
+  window.kvV7Boot = Promise.all([window.kvHomeBoot, window.kvV4Boot]).then(function () { return boot7(); }).then(scheduleWeekly);
+  window.kvV7Boot.catch(function () {});
   if (KV.HAS) {
-    Otzaria.on('plugin.boot', function () { setTimeout(boot7, 2200); });
     Otzaria.on('plugin.resumed', function () { if (window.kvViewDs && (window.kvViewDs >= today() || window.kvViewDs === window._kvFrozen)) window.kvViewDs = null; window._kvFrozen = null; prayOpts(); syncNav(); setTimeout(function () { render(); if (window.kvWeekly) kvWeekly(); }, 1500); });
-  } else setTimeout(boot7, 2200);
+  }
 })();

@@ -180,10 +180,18 @@
   /* "עריכת תוכנית" למי שכבר יש לו לימודים */
   function setupName() { var on = items && items.length, n = on ? 'עריכת תוכנית' : 'בניית תוכנית', b = $('setupBtn'), h = document.querySelector('.su-head-in h1'); if (b) b.title = n; if (h) h.textContent = on ? 'עריכת תוכנית' : 'בניית תוכנית ההרגלים'; }
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('#setupBtn')) setTimeout(setupName, 0); }, true);
-  function atMidnight() {   // הפתק משתחרר בחצות – בשבועי: בחצות של מוצאי שבת
+  var midnightTimer = null, saturdayTimer = null, started = false;
+  function stopChecks() { clearTimeout(midnightTimer); clearTimeout(saturdayTimer); midnightTimer = saturdayTimer = null; }
+  function scheduleChecks() {
+    stopChecks(); if (document.hidden || !started) return;
     var n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5);
-    setTimeout(function () { check(); atMidnight(); }, t - n);
+    midnightTimer = setTimeout(function () { check(); scheduleChecks(); }, t - n);
+    if (n.getDay() === 6) saturdayTimer = setTimeout(function () { check(); scheduleChecks(); }, 300000);
   }
-  function boot() { setupName(); atMidnight(); setInterval(function () { if (new Date().getDay() === 6) check(); }, 300000); setTimeout(function () { check(); drawTab(); }, 4500); }
-  if (KV.HAS) { Otzaria.on('plugin.boot', boot); Otzaria.on('plugin.resumed', function () { check(); }); } else boot();
+  function boot() { if (started) return; started = true; setupName(); check(); drawTab(); scheduleChecks(); }
+  Promise.all([window.kvHomeBoot, window.kvV4Boot, window.kvV7Boot]).then(boot).catch(function () {});
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && started) check(); scheduleChecks(); });
+  addEventListener('pagehide', stopChecks);
+  if (KV.HAS) Otzaria.on('plugin.resumed', function () { if (started) { check(); scheduleChecks(); } });
+
 })();

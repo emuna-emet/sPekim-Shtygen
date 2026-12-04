@@ -158,5 +158,5 @@
     });
   }
 
-  if (KV.HAS) Otzaria.on('plugin.boot', function () { setTimeout(satFix, 3000); }); else setTimeout(satFix, 3000);
+  Promise.resolve(window.kvBoot).then(satFix).catch(function () {});
 })();
