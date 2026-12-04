@@ -149,8 +149,15 @@
     return best ? { bookId: best.bookId || best.title, title: best.title || best.bookId } : null;
   }
   async function searchBooks(q, limit) {
-    var r = await call('library.findBooks', { query: q, limit: limit || 12 });
-    return r.success && Array.isArray(r.data) ? r.data.filter(function (x) { return x && (x.bookId || x.title) && (!x.type || x.type === 'text'); }) : [];
+    /* 1.0.1: שמות מוכרים שבספרייה נקראים אחרת – "פרקי אבות" → "משנה אבות" */
+    var qs = [q], nq = norm(q);
+    Object.keys(ALIAS).forEach(function (k) { var nk = norm(k); if (nq.length >= 3 && (nk.indexOf(nq) === 0 || nq.indexOf(nk) === 0)) qs.push(ALIAS[k]); });
+    var out = [], seen = {};
+    for (var i = 0; i < qs.length; i++) {
+      var r = await call('library.findBooks', { query: qs[i], limit: limit || 12 });
+      (r.success && Array.isArray(r.data) ? r.data : []).forEach(function (x) { var id = x && (x.bookId || x.title); if (id && (!x.type || x.type === 'text') && !seen[id]) { seen[id] = 1; (i ? out.unshift(x) : out.push(x)); } });
+    }
+    return out.slice(0, limit || 12);
   }
   var tocCache = cache(24, 2 * 1024 * 1024), lcCache = cache(128, 32 * 1024), unitCache = cache(24, 2 * 1024 * 1024);
   async function flatToc(bookId) {

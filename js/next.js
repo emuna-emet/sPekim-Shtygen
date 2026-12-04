@@ -593,7 +593,10 @@
   function daySes(ds) { return nx.k.sessions[ds] || (nx.k.sessions[ds] = []); }
   function segM(a, b) { var d = mins(b) - mins(a); return d < 0 ? d + 1440 : d; }   // 0.6.9: כניסה בלילה ויציאה אחרי חצות (23:00–03:00 = 4 שעות)
   function dayMin(ds) { var m = (nx.k.sessions[ds] || []).reduce(function (a, s) { return a + segM(s[0], s[1]); }, 0); if (nx.k.inAt) { var td = iso(new Date()), idy = nx.k.inDay || td;   /* 0.9.1: בכולל מאתמול – עד 24:00 ביום הכניסה, ומ־00:00 היום */
+    var yd = new Date(td + 'T12:00'); yd.setDate(yd.getDate() - 1);
     if (ds === idy && idy === td) m += segM(nx.k.inAt, tt(nowMin()));
+    /* 1.0.1: נכנסת אתמול ועוד לא עברה יממה – השעות ממשיכות להיספר ביום הכניסה */
+    else if (idy === iso(yd) && nowMin() <= mins(nx.k.inAt)) { if (ds === idy) m += segM(nx.k.inAt, tt(nowMin())); }
     else if (ds === idy) m += segM(nx.k.inAt, '24:00');
     else if (ds === td && idy < td) m += nowMin();
     else if (ds > idy && ds < td) m += 1440; }

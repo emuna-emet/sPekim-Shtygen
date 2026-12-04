@@ -180,7 +180,14 @@
       if ((fw === 'bold' || fw === 'bolder' || +fw >= 600) && !/^(B|STRONG)$/.test(c.tagName)) wr.push('b');   /* עיצוב שבא כ-style (בהדבקה) – נשמר */
       if (st.fontStyle === 'italic' && !/^(I|EM)$/.test(c.tagName)) wr.push('i');
       if (/underline/.test(st.textDecoration || st.textDecorationLine || '') && c.tagName !== 'U') wr.push('u');
+      /* 1.0.1: נשמרים גם צבע, צבע סימון וגודל (למשל בהדבקה מוורד) – לא סוג הכתב */
+      var keep = [], col = st.color || (c.tagName === 'FONT' && c.getAttribute('color')) || '', bg = st.backgroundColor || '', fs = st.fontSize || '';
+      if (col && !/^(black|#000000|#000|rgb\(0, 0, 0\)|windowtext|inherit|initial)$/i.test(col)) keep.push('color:' + col);
+      if (bg && !/^(transparent|white|#fff|#ffffff|rgb\(255, 255, 255\)|rgba\(0, 0, 0, 0\)|inherit|initial)$/i.test(bg)) keep.push('background-color:' + bg);
+      var pt = /^([\d.]+)pt$/.exec(fs), px = /^([\d.]+)px$/.exec(fs);
+      if ((pt || px) && c.tagName !== 'P' && c.tagName !== 'DIV') { var v = pt ? +pt[1] * 4 / 3 : +px[1]; if (v && Math.abs(v - 15) > 1) keep.push('font-size:' + Math.round(Math.min(40, Math.max(10, v))) + 'px'); }
       [].slice.call(c.attributes).forEach(function (a) { c.removeAttribute(a.name); }); if (sz) c.setAttribute('size', sz);
+      if (keep.length) c.setAttribute('style', keep.join(';'));
       walk(c);
       wr.forEach(function (t) { var w = document.createElement(t); while (c.firstChild) w.appendChild(c.firstChild); c.appendChild(w); }); }); })(d);
     return d.innerHTML;
@@ -190,9 +197,10 @@
   function flushEditor() {
     clearTimeout(editorTimer); editorTimer = null;
     if (!editorDirty) return;
-    var html = ED.innerHTML;
-    ta.value = plain(html); ta.dispatchEvent(new Event('input'));
-    if (curItem) { V.dh[curItem.id] = html; saveV(); }
+    var html = ED.innerHTML, tx = plain(html); if (!tx.replace(/["\s]/g, '')) tx = '';   // תבנית ריקה (ציטוט + פסקה) = אין טקסט
+    ta.value = tx;
+    /* 1.0.1: עריכה של סיכום קודם לא נשמרת כטיוטה של הסיכום החדש – אחרת הסיכום הבא נפתח עם התוכן הישן */
+    if (!editT) { ta.dispatchEvent(new Event('input')); if (curItem) { V.dh[curItem.id] = html; saveV(); } }
     editorDirty = false;
   }
   function syncTa() {
@@ -236,9 +244,42 @@
     var nd = document.createElement('div'); if (rest) nd.textContent = rest; else nd.appendChild(document.createElement('br'));
     top.after(nd);
     var c = document.createRange(); c.setStart(rest ? nd.firstChild : nd, 0); c.collapse(true); sel.removeAllRanges(); sel.addRange(c);
-    fsz = 3; syncTa();
+    fsz = 3; syncTa(); revealCaret();
   });
-  ED.addEventListener('paste', function (e) { e.preventDefault(); var t = (e.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, t); });
+  /* 1.0.1: הדבקה (גם מוורד) עם העיצוב – מודגש, נטוי, קו תחתון, גודל, צבע, ציטוט ורשימות – בלי סוג הכתב ובלי רווחי פסקה */
+  function pasteHtml(html) {
+    var a = html.indexOf('<!--StartFragment-->'), b = html.indexOf('<!--EndFragment-->');
+    if (a > -1 && b > a) html = html.slice(a + 20, b);
+    var d = document.createElement('div'); d.innerHTML = html;
+    d.querySelectorAll('style,script,meta,link,title,xml,head').forEach(function (n) { n.remove(); });
+    (function rmc(n) { [].slice.call(n.childNodes).forEach(function (c) { if (c.nodeType === 8) c.remove(); else if (c.nodeType === 1) { if (/:/.test(c.tagName)) { while (c.firstChild) c.parentNode.insertBefore(c.firstChild, c); c.remove(); } else rmc(c); } }); })(d);   // <o:p> ו־comments של וורד
+    d.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(function (h) { var w = document.createElement('b'); while (h.firstChild) w.appendChild(h.firstChild); var p = document.createElement('div'); p.appendChild(w); h.replaceWith(p); });
+    d.querySelectorAll('td,th').forEach(function (td) { td.insertAdjacentText('beforeend', ' '); });
+    d.querySelectorAll('tr,table,tbody,thead,tfoot,td,th,section,article').forEach(function (tr) { var p = document.createElement(/^T[DH]$/.test(tr.tagName) ? 'span' : 'div'); while (tr.firstChild) p.appendChild(tr.firstChild); tr.replaceWith(p); });
+    var out = document.createElement('div'); out.innerHTML = clean(d.innerHTML);
+    out.querySelectorAll('p,div').forEach(function (p) { if (!p.textContent.replace(/ |\s/g, '') && !p.querySelector('br,img')) p.remove(); });   // שורות ריקות של וורד
+    return out.innerHTML;
+  }
+  ED.addEventListener('paste', function (e) {
+    e.preventDefault(); var cd = e.clipboardData || window.clipboardData, h = cd.getData('text/html');
+    if (h && /<[a-z]/i.test(h)) { var s = pasteHtml(h); if (s.replace(/<[^>]*>|\s/g, '')) { document.execCommand('insertHTML', false, s); syncTa(); revealCaret(); return; } }
+    document.execCommand('insertText', false, cd.getData('text/plain')); revealCaret();
+  });
+  /* 1.0.1: גלילה אוטומטית אל השורה שבה כותבים (אנטר בשורה האחרונה, הקלדה, הדבקה) */
+  function revealCaret() {
+    requestAnimationFrame(function () {
+      var s = getSelection(); if (!s.rangeCount || !ED.contains(s.anchorNode)) return;
+      var r = s.getRangeAt(0).cloneRange(), rect = r.getClientRects()[0];
+      if (!rect || !rect.height) { var n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentNode; rect = n && n.getBoundingClientRect(); }
+      if (!rect) return;
+      var box = ED.getBoundingClientRect(), pad = 12;
+      if (rect.bottom > box.bottom - pad) ED.scrollTop += rect.bottom - box.bottom + pad;
+      else if (rect.top < box.top + pad) ED.scrollTop -= box.top + pad - rect.top;
+      var host = ED.closest('.mb'); if (host) { var hb = host.getBoundingClientRect(), eb = ED.getBoundingClientRect(); if (eb.bottom > hb.bottom) host.scrollTop += eb.bottom - hb.bottom + 8; }
+    });
+  }
+  ED.addEventListener('input', revealCaret);
+  ED.addEventListener('keyup', function (e) { if (e.key === 'Enter' || /^Arrow/.test(e.key) || e.key === 'PageDown' || e.key === 'End') revealCaret(); });
   $('v4Tb').addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
   $('v4Tb').addEventListener('click', function (e) {
     var b = e.target.closest('[data-cmd]'); if (!b) return; ED.focus(); var c = b.dataset.cmd;
@@ -273,7 +314,17 @@
     flushEditor();
     _open4(it); peek.hidden = true; fsz = 3;
     if (editT) { $('approve').textContent = 'שמור שינויים'; ED.innerHTML = editT.html; }
-    else { $('approve').textContent = 'אשר סיכום'; ED.innerHTML = V.dh[it.id] || esc(ta.value).replace(/\n/g, '<br>'); }
+    else {
+      $('approve').textContent = 'אשר סיכום';
+      /* 1.0.1: טיוטה שזהה לסיכום שכבר נשמר – שארית של עריכה קודמת; לא נטענת */
+      var dh = V.dh[it.id], saved = (window.summaries && summaries[it.id]) || [];
+      if (dh && saved.some(function (s) { return (s.html && (s.html === dh || s.html === clean(dh))) || (s.t && s.t === plain(dh)); })) { delete V.dh[it.id]; dh = ''; if (window.drafts) drafts[it.id] = ''; ta.value = ''; saveV(); }
+      var body = dh || esc(ta.value).replace(/\n/g, '<br>');
+      if (!String(body).replace(/<br\s*\/?>|&nbsp;|\s/g, '')) {   /* 1.0.1: סיכום חדש – שורה ראשונה ציטוט, ואחריה פסקה רגילה */
+        ED.innerHTML = '<blockquote><br></blockquote><div><br></div>';
+        setTimeout(function () { var q = ED.querySelector('blockquote'); if (!q) return; var r = document.createRange(); r.setStart(q, 0); r.collapse(true); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }, 60);
+      } else ED.innerHTML = body;
+    }
     var tl = document.querySelector('#sumOv .today-lbl'); if (tl && tl.firstChild && tl.firstChild.nodeType === 3) tl.firstChild.textContent = (editT ? 'עריכת סיכום · ' + editT.d : window._sumDate ? 'סיכום ליום ' + kvHebLabel(new Date(window._sumDate + 'T12:00')) : 'היום · ' + kvHebLabel(new Date())) + ' ';
     setTimeout(function () { ED.focus(); }, 40);
   };
@@ -369,7 +420,7 @@
     var acc = (cs.getPropertyValue('--accent') || '#6750A4').trim(), bg = (cs.getPropertyValue('--card') || '#F7F2FA').trim();
     src.querySelectorAll('font[size]').forEach(function (f) { var sp = document.createElement('span'); sp.style.fontSize = FS[f.getAttribute('size')] || '16px'; while (f.firstChild) sp.appendChild(f.firstChild); f.replaceWith(sp); });
     src.querySelectorAll('blockquote').forEach(function (q) { q.setAttribute('style', 'margin:4px 0;padding:4px 10px;border-right:3px solid ' + acc + ';background:' + bg + ';'); });
-    src.querySelectorAll('div,p').forEach(function (p) { if (!p.getAttribute('style')) p.setAttribute('style', 'margin:0 0 6px'); });
+    src.querySelectorAll('div,p').forEach(function (p) { if (!p.getAttribute('style')) p.setAttribute('style', 'margin:0'); });   /* 1.0.1: בלי רווח בין פסקאות */
     return '<div dir="rtl" style="direction:rtl;text-align:right;font-size:16px;line-height:1.6">' + src.innerHTML + '</div>';
   }
   async function copySummary(card) {

@@ -26,6 +26,13 @@
   function saveSpan(k, span) {
     var start = +span[0], end = +span[1];
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+    /* 1.0.1: השעות נספרות ביום שבו התחיל השעון – קטע של פחות מיממה נרשם כולו ביום ההתחלה (22:00–02:00) */
+    var s0 = new Date(start), e0 = new Date(end);
+    if (end - start < 864e5 && s0.getTimezoneOffset() === e0.getTimezoneOffset()) {
+      var a0 = hm(s0), b0 = hm(e0); if (b0 === '00:00' && iso(e0) !== iso(s0)) b0 = '24:00';
+      if (a0 !== b0) (k.sessions[iso(s0)] = k.sessions[iso(s0)] || []).push([a0, b0]);
+      return;
+    }
     while (start < end) {
       var s = new Date(start), midnight = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 1).getTime();
       var until = Math.min(end, midnight), offset = s.getTimezoneOffset();
@@ -90,12 +97,15 @@
       t.spans.forEach(function (span) { saveSpan(n.k, span); });
       n.k.lastTimerSession = id; await put('nx', n);
     },
-    /* 0.9.1: יציאה ביום אחר מהכניסה – מתחלק לפי ימים (עד 24:00, ימים שלמים, ומ־00:00) */
+    /* יציאה ביום אחר מהכניסה: עד יממה – הכל ביום הכניסה (1.0.1); יותר – מתחלק לפי ימים (0.9.1) */
     closeSes: function (k, now) {
       var t = hm(now), today = iso(now), dk = k.inDay || today;
       function push(d, a, b) { if (a !== b) (k.sessions[d] = k.sessions[d] || []).push([a, b]); }
+      var nd = new Date(dk + 'T12:00'); nd.setDate(nd.getDate() + 1);
       if (dk >= today) push(today, k.inAt, t);
-      else {
+      /* 1.0.1: השעות נספרות ביום שבו נכנסת – 22:00 בחמישי עד 02:00 בשישי = 4 שעות בחמישי (פחות מיממה) */
+      else if (iso(nd) === today && t <= k.inAt) push(dk, k.inAt, t === '00:00' ? '24:00' : t);
+      else {   // יותר מיממה (שכחת לצאת) – אי אפשר לרשום יותר מ־24 שעות ביום אחד, ולכן מתחלק כמו קודם
         push(dk, k.inAt, '24:00');
         var d = new Date(dk + 'T12:00'); d.setDate(d.getDate() + 1);
         for (var g = 0; g < 60 && iso(d) < today; g++) { push(iso(d), '00:00', '24:00'); d.setDate(d.getDate() + 1); }

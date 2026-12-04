@@ -230,4 +230,23 @@
   if (KV.HAS) {
     Otzaria.on('plugin.resumed', function () { if (window.kvViewDs && (window.kvViewDs >= today() || window.kvViewDs === window._kvFrozen)) window.kvViewDs = null; window._kvFrozen = null; prayOpts(); syncNav(); setTimeout(function () { render(); if (window.kvWeekly) kvWeekly(); }, 1500); });
   }
+
+  /* 1.0.1: "היום של אתמול" שנשאר אחרי חצות (0.9.1) – רק להמשך הישיבה. התוסף נשאר פתוח כל הלילה ואין "חזרה לתוסף":
+     אחרי 20 דקות בלי פעילות – הלחיצה הראשונה עוברת להיום (ולא מסמנת כלום), ואחרי שעה בלי פעילות – עובר לבד */
+  var lastAct = Date.now(), IDLE = 20 * 60000;
+  function unfreeze(say) {
+    if (!window._kvFrozen || window.kvViewDs !== window._kvFrozen) { window._kvFrozen = null; return false; }
+    window.kvViewDs = null; window._kvFrozen = null; syncNav(); render();
+    if (say) toast('יום חדש – עברנו להיום');
+    return true;
+  }
+  ['pointerdown', 'keydown'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      var gap = Date.now() - lastAct; lastAct = Date.now();
+      if (window._kvFrozen && gap > IDLE && unfreeze(true)) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+  });
+  addEventListener('focus', function () { if (window._kvFrozen && Date.now() - lastAct > IDLE) unfreeze(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && window._kvFrozen && Date.now() - lastAct > IDLE) unfreeze(true); });
+  setInterval(function () { if (window._kvFrozen && Date.now() - lastAct > 3 * IDLE) unfreeze(false); }, 5 * 60000);
 })();

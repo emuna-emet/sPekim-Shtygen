@@ -745,9 +745,11 @@
 
   function renderCardPlan(it) {
     var b = it.c && specOf(it.c, it.n), h = '';
-    h += '<div class="orow"><span class="ol">ספר שנפתח</span><span id="itBook" class="sub" style="margin:0">' + (it.bookOverride ? it.bookOverride.title : 'לפי התוכנית (אוטומטי)') + '</span>' +
+    if (it.personal) h += '<div class="orow"><span class="ol">ספר</span><span id="itBook" class="sub" style="margin:0">' + (it.pbook ? q(it.pbook) : 'בלי ספר') + '</span>' +   /* 1.0.1: גם בקניין אישי אפשר לבחור / להחליף ספר */
+      (it.pbook ? ' <button class="linkbtn" id="itBookReset">הסר ספר</button>' : '') + '</div>';
+    else h += '<div class="orow"><span class="ol">ספר שנפתח</span><span id="itBook" class="sub" style="margin:0">' + (it.bookOverride ? it.bookOverride.title : 'לפי התוכנית (אוטומטי)') + '</span>' +
       (it.bookOverride ? ' <button class="linkbtn" id="itBookReset">חזור לאוטומטי</button>' : '') + '</div>';
-    if (!it.personal) h += '<div class="srch" style="margin-top:6px"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="text" id="itBookQ" placeholder="לבחירת ספר אחר מתוך האיתור..." autocomplete="off"><div class="sres" id="itBookRes"></div></div>';
+    h += '<div class="srch" style="margin-top:6px"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="text" id="itBookQ" placeholder="לבחירת ספר אחר מתוך האיתור..." autocomplete="off"><div class="sres" id="itBookRes"></div></div>';
     if (b) {
       var pl = b.p.indexOf('התקדמות אישית') > -1 ? b.p : b.p.concat(['התקדמות אישית']);   // התקדמות אישית – רק כאן בכרטיס, לא בבניית התוכנית
       h += '<div class="orow"><span class="ol">תוכנית</span>' + segHTML('data-itplan', pl, it.cfg.plan) + '</div>';
@@ -769,6 +771,11 @@
   }
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('#itPlan [data-itplan], #itBookRes [data-bkid], #itBookReset'); if (!t || !cardItem) return;
+    if (cardItem.personal && (t.id === 'itBookReset' || t.dataset.bkid)) {   /* 1.0.1: קניין אישי – הספר נשמר כ־pbook */
+      if (t.id === 'itBookReset') { cardItem.pbook = null; toast('הספר הוסר מהקניין'); }
+      else { cardItem.pbook = t.dataset.bkid; delete cardItem.fin; delete cardItem.pos; toast('הספר עודכן: ' + t.textContent); }
+      planChanged(cardItem); return;
+    }
     if (t.id === 'itBookReset') { delete cardItem.bookOverride; planChanged(cardItem); return; }
     if (t.dataset.bkid) { cardItem.bookOverride = { bookId: t.dataset.bkid, title: t.textContent }; cardItem.prog = { ptr: 0, lastDay: today() }; delete cardItem.fin; delete cardItem.pos; planChanged(cardItem); toast('הספר עודכן – מעכשיו "סיימתי את הלימוד כאן" בספר הזה קובע את ההמשך'); return; }
     cardItem.cfg.plan = t.dataset.itplan; planChanged(cardItem);

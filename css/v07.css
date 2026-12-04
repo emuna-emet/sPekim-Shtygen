@@ -54,6 +54,10 @@ body.dark-mode .nx-note .nb { color: #d9d2b0; }
 .v4sh > div, .v4sh > p, .v4sh > blockquote, .v4sh > ul, .v4sh > ol { margin: .55em 0 0; }
 .v4ed:not(.nx-paper) > :first-child, .v4sh > :first-child { margin-top: 0; }
 .v4ed:not(.nx-paper) li, .v4sh li { margin-bottom: .2em; }
+/* 1.0.1: בלי רווח בין פסקאות – פסקה חדשה נראית כמו ירידת שורה רגילה (גם בהדבקה מוורד) */
+.v4ed p, .v4ed div, .v4sh p, .v4sh div { margin: 0 !important; }
+.v4ed blockquote, .v4sh blockquote { margin: 2px 0 !important; }
+.v4ed li, .v4sh li { margin-bottom: 0 !important; }
 .pctqbox { margin-top: 8px; }
 
 /* 0.6.9: כרטיס הקניין – 7 ימים בראש, כל חלק מתכווץ, הלוח בסוף */
