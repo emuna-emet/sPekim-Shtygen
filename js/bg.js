@@ -37,7 +37,8 @@
       await KV.call('notifications.showInApp', { title: NAME, message: 'הזמן של הלימוד הסתיים בזמן שהמחשב לא היה פעיל.' }); return;
     }
     try { var v4 = await KV.sget('v4'); if (!(v4 && v4.celeb === false)) joy(); } catch (e) { /* A sound preference must not suppress the completion notice. */ }
-    await KV.call('notifications.showInApp', { title: NAME, message: 'נגמר הזמן | אבל אתה יכול להמשיך אם אין לחץ' });
+    if (t.free) await KV.call('notifications.showInApp', { title: 'נגמר הזמן !', message: 'אבל אין לחץ... כל המוסיף מוסיפים לו 🤩' });   // 1.1: שעון שהופעל מהתוסף, בלי ספר
+    else await KV.call('notifications.showInApp', { title: NAME, message: 'נגמר הזמן | אבל אתה יכול להמשיך אם אין לחץ' });
   }
   function title(t) {
     if (t && t.paused) { var ps = Math.ceil(t.paused / 1000); return KV.toolbarTitle('⏸ ' + Math.floor(ps / 60) + ':' + ('0' + ps % 60).slice(-2) + ' · מושהה'); }

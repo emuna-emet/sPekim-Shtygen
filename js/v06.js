@@ -36,7 +36,8 @@
     if (c.dataset.d > iso(new Date())) { toast('אפשר לשנות רק ימים שעברו והיום'); return; }
     dSel = c.dataset.d; dIt = it; $('v6DT').textContent = kvHebLabel(new Date(dSel + 'T12:00')) + ' · ' + it.title; drawMarks(); DO.classList.add('on');
   });
-  $('v6Sum').onclick = function () { DO.classList.remove('on'); window._sumDate = dSel; var io = $('itemOv'); if (io) io.classList.remove('on'); openSummary(dIt); };
+  window.kvOpenDay = function (ds, it) { dSel = ds; dIt = it; $('v6DT').textContent = kvHebLabel(new Date(ds + 'T12:00')) + ' · ' + it.title; drawMarks(); DO.classList.add('on'); };   // 1.1: גם מטבלת המעקב
+  $('v6Sum').onclick =function () { DO.classList.remove('on'); window._sumDate = dSel; var io = $('itemOv'); if (io) io.classList.remove('on'); openSummary(dIt); };
 
   /* ---------- פתק "חזרה על מה שלמדת לאחרונה" – מתעדכן כל יום ---------- */
   async function revNote() {

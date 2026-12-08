@@ -1,0 +1,14 @@
+/* 1.1 – שעון גם מחוץ לספר */
+.v18w { display: inline-flex; align-items: center; gap: 4px; }
+.v18ic { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.v18i { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 4px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; font: inherit; }
+.v18i.off:hover { opacity: .7; }
+.v18b { border-color: var(--accent); color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.v18b .v18ic { width: 17px; height: 17px; }
+.v18i.run, .v18b.run { background: var(--accent); border: 1px solid var(--accent); color: var(--color-on-primary, #fff); padding: 4px 12px; border-radius: 999px; font-weight: 700; }
+.v18i.pau, .v18b.pau { background: var(--color-primary-subtle, #fff3d6); border: 1px solid var(--accent); color: var(--accent); padding: 4px 12px; border-radius: 999px; font-weight: 700; }
+.v18t { font-variant-numeric: tabular-nums; }
+.v18stop { border: 0; background: none; color: var(--red); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0 2px; }
+.v18end { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -160%); background: #2b2118; color: #fff; border-radius: 14px; padding: 14px 22px; box-shadow: 0 10px 30px rgba(0,0,0,.3); transition: transform .35s; text-align: center; z-index: 99; min-width: 280px; }
+.v18end.on { transform: translate(-50%, 0); }
+.v18end b { display: block; font-size: 20px; margin-bottom: 3px; }

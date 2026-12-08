@@ -14,7 +14,7 @@
   });
 
   /* ---------- 1.0: חוות דעת ודיווח על בעיה – נשלח ישירות למייל של המפתח דרך מערכת המשוב של אוצריא ---------- */
-  var DEV_MAIL = 'or.alfasi10@gmail.com', VER = '1.0.0';
+  var DEV_MAIL = 'or.alfasi10@gmail.com', VER = '1.1.2';
   var FO = document.createElement('div'); FO.className = 'ov'; FO.id = 'v1FbOv';
   FO.innerHTML = '<div class="modal" style="width:min(480px,100%)"><div class="mh"><b id="v1FbT"></b><span class="sp"></span><button class="ib" data-v1fbx="1"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
     '<div class="mb"><div class="seg v1fbk"><button data-fbk="opinion">חוות דעת</button><button data-fbk="bug">דיווח על בעיה</button><button data-fbk="idea">הצעה לשיפור</button></div>' +

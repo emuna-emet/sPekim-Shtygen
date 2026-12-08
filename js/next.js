@@ -469,14 +469,19 @@
 
   /* ---------- כרטיס קניין: חלוקה ואיפה אני עומד ---------- */
   var KINDS = [['ch', 'פרקים'], ['auto', 'נושאים'], ['amud', 'עמודים']];   // 'סימון אישי' עבר לתוכנית "התקדמות אישית"
-  var cardIt = null;
-  $('list').addEventListener('click', function (e) { var row = e.target.closest('.item'); if (row && e.target.closest('.ttl')) cardIt = items.find(function (x) { return x.id === row.dataset.id; }); }, true);
-  new MutationObserver(function () { if ($('itemOv').classList.contains('on') && cardIt && !$('nxPos')) cardExtra(cardIt); if (!$('itemOv').classList.contains('on')) { var o = $('nxPos'); if (o) o.remove(); } }).observe($('itemOv'), { attributes: true, attributeFilter: ['class'] });
+  /* 1.1: הקניין של הכרטיס – תמיד מהכרטיס עצמו (kvCardItem). קודם נקבע רק בלחיצה על הכותרת, ולחיצה על שורת התיאור / בלו"ז השאירה את הקניין הקודם */
+  var posGen = 0;
+  new MutationObserver(function () {
+    var on = $('itemOv').classList.contains('on'), it = window.kvCardItem ? kvCardItem() : null, o = $('nxPos');
+    if (!on) { posGen++; if (o) o.remove(); return; }
+    if (it && (!o || o.dataset.id !== it.id)) cardExtra(it);
+  }).observe($('itemOv'), { attributes: true, attributeFilter: ['class'] });
   function cardExtra(it) {
+    posGen++;
     $('itSum').style.display = noSum(it) ? 'none' : '';
     var host = document.querySelector('#itemOv .mb'), old = $('nxPos'); if (old) old.remove();
     if (!host || it.prayer || it.id === 'po' || (it.personal && !it.pbook)) return;
-    var d = document.createElement('div'); d.id = 'nxPos';
+    var d = document.createElement('div'); d.id = 'nxPos'; d.dataset.id = it.id;
     d.innerHTML = '<h3 class="sec">חלוקה ומקום</h3><div class="orow"><span class="ol">חלוקה לפי</span><select id="nxKind">' + KINDS.map(function (k) { return '<option value="' + k[0] + '"' + ((it.kind || 'ch') === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="orow"><span class="ol">איפה אני עומד</span><span class="v4pos" id="nxPosBox"><select class="v4bk" id="nxPosBk" hidden></select><b id="nxPosCur">טוען...</b><button class="linkbtn" id="nxPosChg" type="button">שנה</button><div class="v4dd" id="nxUnits" hidden></div></span></div>' +
       '<div class="orow"><span class="ol">להציע סיכום</span><button class="sw' + (noSum(it) ? '' : ' on') + '" id="nxSumSw"></button></div>';
@@ -486,7 +491,10 @@
     drawUnits(it);
   }
   async function drawUnits(it, bookPick) {
+    var gen = posGen;
+    function stale() { var o = $('nxPos'); return gen !== posGen || !o || o.dataset.id !== it.id; }   // הכרטיס נסגר או עבר לקניין אחר בזמן הטעינה
     var p = it._p && !it._p.error ? it._p : await kvPortion(it);
+    if (stale()) return;
     var cur$ = $('nxPosCur'), dd = $('nxUnits'), bk = $('nxPosBk'), chg = $('nxPosChg');
     if (!p || !p.b) { cur$.textContent = 'אין חלוקה לספר הזה'; chg.hidden = true; return; }
     if (it.kind === 'mine') { cur$.textContent = 'לפי "סיימתי את הלימוד כאן"'; chg.hidden = true; dd.hidden = true; bk.hidden = true; return; }
@@ -497,10 +505,12 @@
     if (books) {
       bk.hidden = false;
       var ids = await Promise.all(books.map(function (x) { return KV.findBook(x).then(function (f) { return f ? f.bookId : x; }); }));
+      if (stale()) return;
       bk.innerHTML = books.map(function (x, k) { return '<option' + (nb(ids[k]) === nb(b) || nb(x) === nb(b) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
       bk.onchange = async function () { var fb = await KV.findBook(this.value); if (fb) drawUnits(it, fb.bookId); };
     } else bk.hidden = true;
     var u = await KV.units(b, it.kind || 'ch'); if (!u.length) u = await KV.units(b, 'auto');
+    if (stale()) return;
     var cur = it.fin && nb(it.fin.b) === nb(b) ? it.fin.i + 1 : (nb(p.b) === nb(b) ? p.s : (u[0] ? u[0].s : 0));
     var ci = u.findIndex(function (x) { return cur >= x.s && cur <= x.e; });
     function short(t) { return String(t).replace(/^(פרק|סימן|דף|תורה|שער|סעיף)\s+/, ''); }

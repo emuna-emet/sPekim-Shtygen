@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "il.haalfasi.spekim",
   "name": "הספקים",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "הספקים – תוכנית לימוד יומית ומעקב הרגלים: הספקים, סימון ואחוזים לפי מכתב מאליהו, ללמוד כאן, סיכומים, לוח חודשי ושעות כולל.",
   "author": "האלפסי",
   "homepage": "https://github.com/emuna-emet/sPekim-Shtygen",

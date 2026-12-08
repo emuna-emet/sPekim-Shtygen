@@ -81,7 +81,7 @@
       await put('timer', t); await SPK.syncToolbar(t); return t;
     },
     stopTimer: async function () { await put('timer', null); await SPK.syncToolbar(null); },
-    bindTimerBook: async function (book, expected) { var t = await getTimer(); if (sameTimer(t, expected) && t && t.endAt && book && t.book !== book) { t.book = book; await put('timer', t); } return t; },
+    bindTimerBook: async function (book, expected) { var t = await getTimer(); if (sameTimer(t, expected) && t && t.endAt && !t.free && book && t.book !== book) {   /* 1.1: שעון מהכרטיס (free) – לא נקשר לספר */ t.book = book; await put('timer', t); } return t; },
     finishTimer: async function (expected) {
       var t = await getTimer();
       if (!t || !t.endAt || t.endAt > Date.now() || t.endAt !== expected.endAt || sessionId(t) !== sessionId(expected)) return null;
