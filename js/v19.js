@@ -1,5 +1,5 @@
-/* הספקים 1.1.4 – "עדכן docx": הסיכומים של כל לימוד בקובץ Word נפרד (לפי תאריך),
-   עם מסגרת לולאות וחייכנים, בס"ד, גופן FrankRuehl ומספרי עמודים בעברית.
+/* הספקים 1.1.4 – ייצוא הסיכומים ל-Word: בלשונית "כל הסיכומים.docx" (כל ספר בנפרד או כולם בקובץ אחד לפי תאריך),
+   ובכרטיס הלימוד "עדכן docx". מסגרת לולאות וחייכנים, בס"ד, גופן לבחירה ומספרי עמודים בעברית.
    הקובץ נבנה כאן בלי רשת; בפעם הראשונה של כל לימוד נפתח "שמור בשם", ומאז הקובץ מתעדכן במקום. */
 (function () {
   'use strict';
@@ -7,9 +7,11 @@
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
   function say(t) { if (window.toast) toast(t); }
 
+  var FONTS = ['FrankRuehl', 'David', 'Narkisim', 'Miriam', 'Arial', 'Noto Sans Hebrew', 'Segoe UI'];
   var FONT = 'FrankRuehl', MAIN = '1F4E79', TK = '8DC3EA', LIGHT = 'EAF2FA', QUOTE = 'F3F8FD', GRAY = '7F7F7F';
   var FS = { 1: 10, 2: 13, 3: 16, 4: 18, 5: 24, 6: 32, 7: 48 };   // גדלי הכתב של העורך (px)
-  var TOK_KEY = 'docxTok';
+  var TOK_KEY = 'docxTok', FONT_KEY = 'docxFont', ALL_ID = '__all__', ALL_NAME = 'כל הסיכומים';
+  KV.sget(FONT_KEY).then(function (f) { if (FONTS.indexOf(f) > -1) FONT = f; }).catch(function () {});
 
   /* ---------- ZIP בלי דחיסה ---------- */
   var CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -162,9 +164,9 @@
     for (var i = 0; i < ols; i++) x += '<w:num w:numId="' + (i + 2) + '"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>';
     return x + '</w:numbering>';
   }
-  var STYLES = HEAD + '<w:styles ' + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + FONT + '" w:hAnsi="' + FONT + '" w:cs="' + FONT + '"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="he-IL" w:bidi="he-IL"/></w:rPr></w:rPrDefault>' +
+  function stylesXml() { return HEAD + '<w:styles ' + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + FONT + '" w:hAnsi="' + FONT + '" w:cs="' + FONT + '"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="he-IL" w:bidi="he-IL"/></w:rPr></w:rPrDefault>' +
     '<w:pPrDefault><w:pPr><w:bidi/></w:pPr></w:pPrDefault></w:docDefaults>' +
-    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:bidi/></w:pPr><w:rPr><w:rtl/></w:rPr></w:style></w:styles>';
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:bidi/></w:pPr><w:rPr><w:rtl/></w:rPr></w:style></w:styles>'; }
 
   function headerXml(withFrame) {
     var NSH = NS + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
@@ -189,20 +191,28 @@
   }
   function b64bytes(b) { var s = atob(b), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 
-  /* בונה את קובץ ה-docx של לימוד אחד */
-  async function buildDocx(title, list) {
+  /* גוף סיכום אחד: מראה מקום ותוכן */
+  async function sumBody(s, numbering) {
+    var out = [], ref = await refLabel(s.ref);
+    if (ref) out.push(para(run('מראה מקום: ' + ref, { sz: 18, color: GRAY }), { after: 80, keep: true }));
+    var ps = s.html ? htmlParas(window.kvSumHtml ? kvSumHtml(s.html) : s.html, numbering) : textParas(s.t);
+    return out.concat(ps.length ? ps : textParas(s.t));
+  }
+  function dateBar(text) { return para(run(text, { b: 1, color: MAIN }), { before: 200, after: 0, keep: true, shd: LIGHT, bdr: '<w:right w:val="single" w:sz="24" w:space="6" w:color="' + MAIN + '"/>' }); }
+  function byDate(a, b) { var x = a.s.date || '\uffff', y = b.s.date || '\uffff'; return x < y ? -1 : x > y ? 1 : a.k - b.k; }
+
+  /* בונה קובץ docx. list: [{ s: סיכום, book: שם הלימוד }]; combined – כמה ספרים, לפי תאריך, פס תאריך אחד לכל יום */
+  async function buildDocx(title, list, combined) {
     var ols = 0, numbering = { newOl: function () { return 2 + ols++; } }, body = [], now = new Date();
     body.push(para(run(title, { b: 1, sz: 40, color: MAIN }), { after: 20 }));
     body.push(para(run('הסיכומים שלי · עודכן ' + hebFull(now) + ' · ' + greg(now), { sz: 20, color: GRAY }), { after: 240, bdr: '<w:bottom w:val="single" w:sz="8" w:space="6" w:color="' + TK + '"/>' }));
-    var sorted = list.map(function (s, k) { return { s: s, k: k }; }).sort(function (a, b) { var x = a.s.date || '', y = b.s.date || ''; return x < y ? -1 : x > y ? 1 : a.k - b.k; });
+    var sorted = list.map(function (x, k) { return { s: x.s, book: x.book, k: k }; }).sort(byDate), lastDay = null;
     for (var i = 0; i < sorted.length; i++) {
-      var s = sorted[i].s;
-      body.push(para(run(dateLine(s), { b: 1, color: MAIN }), { before: 200, after: 0, keep: true, shd: LIGHT, bdr: '<w:right w:val="single" w:sz="24" w:space="6" w:color="' + MAIN + '"/>' }));
-      var ref = await refLabel(s.ref);
-      if (ref) body.push(para(run('מראה מקום: ' + ref, { sz: 18, color: GRAY }), { after: 80, keep: true }));
-      var ps = s.html ? htmlParas(window.kvSumHtml ? kvSumHtml(s.html) : s.html, numbering) : textParas(s.t);
-      if (!ps.length) ps = textParas(s.t);
-      body = body.concat(ps);
+      var s = sorted[i].s, day = dateLine(s);
+      if (!combined || day !== lastDay) body.push(dateBar(day));
+      lastDay = day;
+      if (combined) body.push(para(run(sorted[i].book, { b: 1, sz: 26, color: MAIN }), { before: 100, after: 20, keep: true }));
+      body = body.concat(await sumBody(s, numbering));
     }
     var frame = !!window.V19_FRAME;
     var sect = '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/>' +
@@ -217,7 +227,7 @@
       { name: '_rels/.rels', data: HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + R + 'officeDocument" Target="word/document.xml"/></Relationships>' },
       { name: 'word/document.xml', data: HEAD + '<w:document ' + NS + '><w:body>' + body.join('') + sect + '</w:body></w:document>' },
       { name: 'word/_rels/document.xml.rels', data: HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdS" Type="' + R + 'styles" Target="styles.xml"/><Relationship Id="rIdN" Type="' + R + 'numbering" Target="numbering.xml"/><Relationship Id="rIdH" Type="' + R + 'header" Target="header1.xml"/><Relationship Id="rIdF" Type="' + R + 'footer" Target="footer1.xml"/></Relationships>' },
-      { name: 'word/styles.xml', data: STYLES },
+      { name: 'word/styles.xml', data: stylesXml() },
       { name: 'word/numbering.xml', data: numberingXml(ols) },
       { name: 'word/header1.xml', data: headerXml(frame) },
       { name: 'word/footer1.xml', data: footerXml() }
@@ -263,7 +273,7 @@
   /* כל הלימודים שיש להם סיכומים (כולל לימודים שהוסרו והסיכומים שלהם נשמרו) */
   function sources() {
     var S = window.kvSummaries ? kvSummaries() : {}, o = window.kvOpts ? kvOpts() : {}, out = [], seen = {};
-    function add(id, title) { if (seen[id]) return; var l = (S[id] || []).filter(function (s) { return s && s.t; }); if (l.length) { seen[id] = 1; out.push({ id: id, title: title || 'סיכומים', list: l }); } }
+    function add(id, title) { if (seen[id]) return; title = title || 'סיכומים'; var l = (S[id] || []).filter(function (s) { return s && s.t; }).map(function (s) { return { s: s, book: title }; }); if (l.length) { seen[id] = 1; out.push({ id: id, title: title, list: l }); } }
     (window.items || []).forEach(function (it) { add(it.id, it.title); });
     Object.keys(o.archived || {}).forEach(function (id) { add(id, o.archived[id]); });
     return out;
@@ -272,6 +282,15 @@
   var busy = false;
   function setBusy(on) { busy = on; document.querySelectorAll('.v19docx').forEach(function (b) { b.disabled = on; b.classList.toggle('busy', on); }); }
   async function exportOne(src) { return saveFile(src.id, src.title, await buildDocx(src.title, src.list)); }
+  async function exportCombined() {   // כל הסיכומים בקובץ אחד, לפי תאריך
+    if (busy) return; var L = sources(), all = [];
+    if (!L.length) { say('אין עדיין סיכומים לייצא'); return; }
+    L.forEach(function (x) { all = all.concat(x.list); });
+    setBusy(true);
+    try { var r = await saveFile(ALL_ID, ALL_NAME, await buildDocx(ALL_NAME, all, true)); say(r === 'cancel' ? 'השמירה בוטלה' : r === 'saved' ? 'הקובץ "' + ALL_NAME + '.docx" עודכן' : 'הקובץ נשמר'); }
+    catch (e) { say('השמירה לא הצליחה'); }
+    finally { setBusy(false); }
+  }
   async function exportAll() {
     if (busy) return; var L = sources();
     if (!L.length) { say('אין עדיין סיכומים לייצא'); return; }
@@ -293,11 +312,29 @@
     catch (e) { say('השמירה לא הצליחה'); }
     finally { setBusy(false); }
   }
-  window.kvDocx = { build: buildDocx, exportAll: exportAll, exportItem: exportItem };
+  window.kvDocx = { build: buildDocx, exportAll: exportAll, exportCombined: exportCombined, exportItem: exportItem };
+
+  /* ---------- חלון הייצוא: כל ספר בנפרד / כולם בקובץ אחד + גופן ---------- */
+  function dialog() {
+    var ov = $('v19Ov');
+    if (!ov) {
+      ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'v19Ov';
+      ov.innerHTML = '<div class="modal v19m"><div class="mh"><b>ייצוא הסיכומים ל-Word</b><span class="sp"></span><button class="ib" data-close="v19Ov" title="סגור"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+        '<div class="mb"><label class="v19f"><span>גופן</span><select id="v19Font">' + FONTS.map(function (f) { return '<option value="' + esc(f) + '" style="font-family:\'' + esc(f) + '\'">' + esc(f) + '</option>'; }).join('') + '</select></label>' +
+        '<div class="v19opts"><button type="button" class="v19opt" data-v19go="each"><b>כל ספר בנפרד</b><small>קובץ לכל לימוד · הקבצים הקיימים מתעדכנים</small></button>' +
+        '<button type="button" class="v19opt" data-v19go="one"><b>כולם בקובץ אחד</b><small>"' + ALL_NAME + '.docx" · כל הסיכומים לפי תאריך</small></button></div></div>' +
+        '<div class="mf"><span class="sp"></span><button class="btn" data-close="v19Ov">ביטול</button></div></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', function (e) { if (e.target === ov) ov.classList.remove('on'); });
+      $('v19Font').addEventListener('change', function () { FONT = this.value; KV.sset(FONT_KEY, FONT); this.style.fontFamily = "'" + FONT + "'"; });
+    }
+    var sel = $('v19Font'); sel.value = FONT; sel.style.fontFamily = "'" + FONT + "'";
+    ov.classList.add('on');
+  }
 
   /* ---------- הכפתורים ---------- */
   var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 12.5l1.2 4.5 1.3-3.4 1.3 3.4 1.2-4.5"/></svg>';
-  function btn(kind) { return '<button type="button" class="v19docx" data-v19="' + kind + '" title="' + (kind === 'all' ? 'כל לימוד בקובץ Word נפרד – הקבצים הקיימים מתעדכנים' : 'הסיכומים של הלימוד הזה בקובץ Word') + '">' + ICON + '<span>עדכן docx</span></button>'; }
+  function btn(kind) { return '<button type="button" class="v19docx" data-v19="' + kind + '" title="' + (kind === 'all' ? 'ייצוא כל הסיכומים ל-Word – כל ספר בנפרד או כולם בקובץ אחד' : 'הסיכומים של הלימוד הזה בקובץ Word') + '">' + ICON + '<span>' + (kind === 'all' ? ALL_NAME + '.docx' : 'עדכן docx') + '</span></button>'; }
   function placeAll() {
     var bar = $('v14Bar'); if (!bar || bar.previousElementSibling && bar.previousElementSibling.classList.contains('v19row')) return;
     var row = document.createElement('div'); row.className = 'v19row'; row.innerHTML = btn('all'); bar.parentNode.insertBefore(row, bar);
@@ -313,8 +350,10 @@
     row.hidden = !sources().some(function (x) { return x.id === it.id; });
   };
   document.addEventListener('click', function (e) {
+    var g = e.target.closest && e.target.closest('[data-v19go]');
+    if (g) { e.preventDefault(); e.stopPropagation(); $('v19Ov').classList.remove('on'); if (g.dataset.v19go === 'one') exportCombined(); else exportAll(); return; }
     var b = e.target.closest && e.target.closest('.v19docx'); if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    if (b.dataset.v19 === 'all') exportAll(); else exportItem(window.kvCardItem ? kvCardItem() : null);
+    if (b.dataset.v19 === 'all') dialog(); else exportItem(window.kvCardItem ? kvCardItem() : null);
   }, true);
 })();
