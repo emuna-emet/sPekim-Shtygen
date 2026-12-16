@@ -529,6 +529,7 @@
     (summaries[it0.id] = summaries[it0.id] || []).push({ d: hebLabel(nd), date: iso(nd), s: it0.st, t: t || '(ללא טקסט)', ref: ref });
     if (ref && t && KV.HAS) { KV.call('notes.add', { bookId: ref.b, lineNumber: ref.i, content: 'סיכום הספקים – ' + hebLabel(nd) + ':\n' + t }).then(function (r) { if (r && r.success) toast('הסיכום נשמר גם כהערה בספר'); }); window.kvNoteSeen && window.kvNoteSeen(ref.b, t); }
     drafts[it0.id] = ''; KV.sset('drafts', drafts); save();
+    if (window.kvSumMark) kvSumMark();   // 1.1.3: הכפתור "סיכום ✓" מתעדכן מיד
   };
   $('sumText').addEventListener('input', function () { clearTimeout(window._dT); window._dT = setTimeout(function () { KV.sset('drafts', drafts); }, 800); });
   $('toWord').onclick = function () {

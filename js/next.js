@@ -103,18 +103,45 @@
       row.dataset.nx = '1';
       var it = items.find(function (x) { return x.id === row.dataset.id; }); if (!it) return;
       var t = it.t || 'k', c = row.querySelector('.ttl .cat');
-      if (c) { c.className = 'cat tk ' + t; c.textContent = t === 'k' ? 'קבוע' : 'מזדמן'; c.dataset.tk = '1'; c.title = (t === 'k' ? 'קבוע – יום שלא סומן ייחשב בסוף היום "לא בוצע"' : 'מזדמן – יום שלא סומן לא נספר באחוזים') + '. לחיצה מחליפה.'; }
+      if (c) { c.className = 'cat tk ' + t; c.textContent = t === 'k' ? 'קבוע' : 'מזדמן'; c.dataset.tk = '1'; c.title = (t === 'k' ? 'קבוע – יום שלא סומן ייחשב בסוף היום "לא בוצע"' : 'מזדמן – יום שלא סומן לא נספר באחוזים') + '. מחליפים בכרטיס הקניין.'; }
       if (noSum(it)) { var s = row.querySelector('.btn.sum'); if (s) s.remove(); }
       var acts = row.querySelector('.acts');
       if (it.pbook && acts && !acts.querySelector('.open')) acts.insertAdjacentHTML('beforeend', '<button class="btn pri open">פתח באוצריא</button>');
       if (nx.learnHere && acts && acts.querySelector('.open') && !it.outside) acts.insertAdjacentHTML('afterbegin', '<button class="btn nxl">ללמוד כאן</button>');
       if (it.fin && !(window.kvByDate && kvByDate(it))) { var td = row.querySelector('.sub.today'); if (td) td.textContent = it._finLabel ? 'היום: ' + it._finLabel : 'ממשיך מהמקום שסימנת "סיימתי כאן"'; }
     });
+    sumMark();
   }
+  /* 1.1.3: כבר כתבת סיכום ליום שמוצג – הכפתור "סיכום ✓" ירוק ולא מהבהב */
+  function sumMark() {
+    var ds = window.kvViewDs || iso(new Date());
+    document.querySelectorAll('#list .item .btn.sum').forEach(function (b) {
+      var row = b.closest('.item'), has = !!(row && window.summaries && (summaries[row.dataset.id] || []).some(function (x) { return x.date === ds && x.t; }));
+      b.classList.toggle('done', has); b.textContent = has ? 'סיכום ✓' : 'סיכום'; b.title = has ? 'כבר כתבת סיכום ליום הזה – אפשר להוסיף עוד' : '';
+    });
+  }
+  window.kvSumMark = sumMark;
+  /* 1.1.3: קבוע / מזדמן – מחליפים רק בכרטיס הקניין; בשורה ברשימה זו רק תווית. ביום שעבר – השינוי לאותו יום בלבד (כמו קודם) */
+  if ($('itPlan')) new MutationObserver(function () {
+    var it = window.kvCardItem ? kvCardItem() : null; if (!it || $('nxTyp') || it.prayer || it.id === 'po' || it.id === 'pr') return;
+    var ds = window.kvViewDs, t = ds && window.kvTypeOn ? kvTypeOn(it, ds) : (it.t || 'k');
+    $('itPlan').insertAdjacentHTML('beforeend', '<div class="orow" id="nxTyp"><span class="ol">סוג הקניין</span><button class="bchip' + (t === 'k' ? ' on' : '') + '" data-nxt="k">קבוע</button><button class="bchip' + (t === 'm' ? ' on' : '') + '" data-nxt="m">מזדמן</button>' +
+      '<span class="hint" style="margin:0">' + (ds ? 'לאותו יום בלבד' : (t === 'k' ? 'יום שלא סומן ייחשב בסוף היום "לא בוצע"' : 'יום שלא סומן לא נספר באחוזים')) + '</span></div>');
+  }).observe($('itPlan'), { childList: true });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#nxTyp [data-nxt]'); if (!b) return;
+    var it = window.kvCardItem ? kvCardItem() : null; if (!it) return;
+    var t = b.dataset.nxt, ds = window.kvViewDs;
+    if (ds && window.kvSetTypeOn) kvSetTypeOn(ds, it.id, t);
+    else { it.t = t; if (window.kvSortKM) kvSortKM(it); }
+    var row = $('nxTyp'); row.querySelectorAll('[data-nxt]').forEach(function (x) { x.classList.toggle('on', x === b); });
+    if (!ds) row.querySelector('.hint').textContent = t === 'k' ? 'יום שלא סומן ייחשב בסוף היום "לא בוצע"' : 'יום שלא סומן לא נספר באחוזים';
+    render(); toast(it.title + (ds ? ' – ' + kvHebLabel(new Date(ds + 'T12:00')) : '') + ': ' + (t === 'k' ? 'קבוע' : 'מזדמן'));
+  });
+  if ($('sumOv')) new MutationObserver(function () { if (!$('sumOv').classList.contains('on')) sumMark(); }).observe($('sumOv'), { attributes: true, attributeFilter: ['class'] });
   $('list').addEventListener('click', function (e) {
     var row = e.target.closest('.item'); if (!row) return;
     var it = items.find(function (x) { return x.id === row.dataset.id; });
-    if (e.target.closest('[data-tk]')) { e.stopPropagation(); it.t = (it.t || 'k') === 'k' ? 'm' : 'k'; if (window.kvSortKM) kvSortKM(it); render(); toast(it.title + ': ' + (it.t === 'k' ? 'קבוע' : 'מזדמן')); }
     if (e.target.closest('.nxl')) { e.stopPropagation(); openLearn(it); }
   }, true);
 

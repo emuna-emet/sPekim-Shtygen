@@ -1,0 +1,15 @@
+/* 1.1.4 – כפתור "עדכן docx" */
+.v19row { display: flex; justify-content: flex-start; margin: 2px 0 8px; }
+.v19row[hidden] { display: none; }
+.v19docx { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px 5px 12px; border-radius: 999px; border: 1.5px solid #8DC3EA; background: #EAF2FA; color: #1F4E79; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(31,78,121,.12); transition: transform .12s, box-shadow .12s, background .12s; }
+.v19docx svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.v19docx:hover { background: #DCEBF8; box-shadow: 0 2px 6px rgba(31,78,121,.2); transform: translateY(-1px); }
+.v19docx:active { transform: translateY(0); }
+.v19docx:disabled { opacity: .6; cursor: progress; transform: none; }
+.v19docx.busy svg { animation: v19pulse 1s ease-in-out infinite; }
+@keyframes v19pulse { 50% { opacity: .35; } }
+body.dark-mode .v19docx { background: rgba(141,195,234,.14); color: #BFE0F7; border-color: #5E9FCC; }
+body.dark-mode .v19docx:hover { background: rgba(141,195,234,.24); }
+/* בכרטיס הלימוד – מעל "הסיכומים שלי" (הכרטיס מסודר ב-order של v07), ומתכווץ יחד איתם */
+#itemOv .v19row { order: 7; margin-top: 0; }
+#itemOv .v10h[data-t=itSums].closed ~ .v19row { display: none; }

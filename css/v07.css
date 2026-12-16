@@ -58,6 +58,8 @@ body.dark-mode .nx-note .nb { color: #d9d2b0; }
 .v4ed p, .v4ed div, .v4sh p, .v4sh div { margin: 0 !important; }
 .v4ed blockquote, .v4sh blockquote { margin: 2px 0 !important; }
 .v4ed li, .v4sh li { margin-bottom: 0 !important; }
+/* 1.1.3: פסקה שנוצרה באנטר – רווח של פסקה; טקסט מודבק נשאר צמוד */
+.v4ed:not(.nx-paper) > p:not(:first-child), .v4sh > p:not(:first-child) { margin-top: .55em !important; }
 .pctqbox { margin-top: 8px; }
 
 /* 0.6.9: כרטיס הקניין – 7 ימים בראש, כל חלק מתכווץ, הלוח בסוף */

@@ -172,11 +172,11 @@
   var ED = $('v4Ed'), fsz = 3, editT = null;
   function plain(html) { var d = document.createElement('div'); d.innerHTML = html; d.querySelectorAll('li').forEach(function (li) { var ol = li.parentNode && li.parentNode.tagName === 'OL'; li.insertAdjacentText('afterbegin', ol ? ([].indexOf.call(li.parentNode.children, li) + 1) + '. ' : '• '); }); d.querySelectorAll('blockquote').forEach(function (q) { q.insertAdjacentText('afterbegin', '"'); q.insertAdjacentText('beforeend', '"'); });
     document.body.appendChild(d); d.style.cssText = 'position:fixed;left:-9999px;white-space:pre-wrap'; var t = d.innerText; d.remove(); return t.replace(/\n{3,}/g, '\n\n').trim(); }
-  function clean(html) {   // רק עיצוב בסיסי נשמר
+  function clean(html, noSize) {   // רק עיצוב בסיסי נשמר; noSize (1.1.3, בהדבקה) – בלי גודל הכתב של המקור
     var d = document.createElement('div'), ok = /^(B|STRONG|I|EM|U|BR|DIV|P|UL|OL|LI|BLOCKQUOTE|FONT|SPAN)$/; d.innerHTML = html;
     (function walk(n) { [].slice.call(n.children).forEach(function (c) {
       if (!ok.test(c.tagName)) { c.replaceWith(document.createTextNode(c.textContent)); return; }
-      var sz = c.tagName === 'FONT' ? c.getAttribute('size') : null, st = c.style || {}, fw = String(st.fontWeight || ''), wr = [];
+      var sz = c.tagName === 'FONT' && !noSize ? c.getAttribute('size') : null, st = c.style || {}, fw = String(st.fontWeight || ''), wr = [];
       if ((fw === 'bold' || fw === 'bolder' || +fw >= 600) && !/^(B|STRONG)$/.test(c.tagName)) wr.push('b');   /* עיצוב שבא כ-style (בהדבקה) – נשמר */
       if (st.fontStyle === 'italic' && !/^(I|EM)$/.test(c.tagName)) wr.push('i');
       if (/underline/.test(st.textDecoration || st.textDecorationLine || '') && c.tagName !== 'U') wr.push('u');
@@ -185,7 +185,7 @@
       if (col && !/^(black|#000000|#000|rgb\(0, 0, 0\)|windowtext|inherit|initial)$/i.test(col)) keep.push('color:' + col);
       if (bg && !/^(transparent|white|#fff|#ffffff|rgb\(255, 255, 255\)|rgba\(0, 0, 0, 0\)|inherit|initial)$/i.test(bg)) keep.push('background-color:' + bg);
       var pt = /^([\d.]+)pt$/.exec(fs), px = /^([\d.]+)px$/.exec(fs);
-      if ((pt || px) && c.tagName !== 'P' && c.tagName !== 'DIV') { var v = pt ? +pt[1] * 4 / 3 : +px[1]; if (v && Math.abs(v - 15) > 1) keep.push('font-size:' + Math.round(Math.min(40, Math.max(10, v))) + 'px'); }
+      if (!noSize && (pt || px) && c.tagName !== 'P' && c.tagName !== 'DIV') { var v = pt ? +pt[1] * 4 / 3 : +px[1]; if (v && Math.abs(v - 15) > 1) keep.push('font-size:' + Math.round(Math.min(40, Math.max(10, v))) + 'px'); }
       [].slice.call(c.attributes).forEach(function (a) { c.removeAttribute(a.name); }); if (sz) c.setAttribute('size', sz);
       if (keep.length) c.setAttribute('style', keep.join(';'));
       walk(c);
@@ -241,7 +241,7 @@
     var tail = document.createRange(); tail.setStart(r.startContainer, r.startOffset); tail.setEndAfter(top.lastChild || top);
     var rest = tail.extractContents().textContent;   /* הטקסט שאחרי הסמן עובר לפסקה החדשה – בכתב רגיל */
     if (!top.textContent && !top.querySelector('br')) top.appendChild(document.createElement('br'));
-    var nd = document.createElement('div'); if (rest) nd.textContent = rest; else nd.appendChild(document.createElement('br'));
+    var nd = document.createElement('p'); if (rest)   /* 1.1.3: אנטר = <p> עם רווח של פסקה; שורות מודבקות הן <div> בלי רווח */ nd.textContent = rest; else nd.appendChild(document.createElement('br'));
     top.after(nd);
     var c = document.createRange(); c.setStart(rest ? nd.firstChild : nd, 0); c.collapse(true); sel.removeAllRanges(); sel.addRange(c);
     fsz = 3; syncTa(); revealCaret();
@@ -254,9 +254,10 @@
     d.querySelectorAll('style,script,meta,link,title,xml,head').forEach(function (n) { n.remove(); });
     (function rmc(n) { [].slice.call(n.childNodes).forEach(function (c) { if (c.nodeType === 8) c.remove(); else if (c.nodeType === 1) { if (/:/.test(c.tagName)) { while (c.firstChild) c.parentNode.insertBefore(c.firstChild, c); c.remove(); } else rmc(c); } }); })(d);   // <o:p> ו־comments של וורד
     d.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(function (h) { var w = document.createElement('b'); while (h.firstChild) w.appendChild(h.firstChild); var p = document.createElement('div'); p.appendChild(w); h.replaceWith(p); });
+    d.querySelectorAll('p').forEach(function (p) { var w = document.createElement('div'); while (p.firstChild) w.appendChild(p.firstChild); if (p.getAttribute('style')) w.setAttribute('style', p.getAttribute('style')); p.replaceWith(w); });   // 1.1.3: בהדבקה – בלי רווח פסקה
     d.querySelectorAll('td,th').forEach(function (td) { td.insertAdjacentText('beforeend', ' '); });
     d.querySelectorAll('tr,table,tbody,thead,tfoot,td,th,section,article').forEach(function (tr) { var p = document.createElement(/^T[DH]$/.test(tr.tagName) ? 'span' : 'div'); while (tr.firstChild) p.appendChild(tr.firstChild); tr.replaceWith(p); });
-    var out = document.createElement('div'); out.innerHTML = clean(d.innerHTML);
+    var out = document.createElement('div'); out.innerHTML = clean(d.innerHTML, true);   // 1.1.3: הטקסט המודבק בגודל הרגיל של הסיכום
     out.querySelectorAll('p,div').forEach(function (p) { if (!p.textContent.replace(/ |\s/g, '') && !p.querySelector('br,img')) p.remove(); });   // שורות ריקות של וורד
     return out.innerHTML;
   }

@@ -61,6 +61,7 @@ button{cursor:pointer}
 .btn:hover{filter:brightness(.97)}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--color-on-primary)}
 .btn.sum{background:var(--blue);border-color:var(--blue);color:var(--color-on-primary);animation:blink 1.4s ease-in-out infinite}
+.btn.sum.done{background:color-mix(in srgb,var(--green) 16%,var(--color-surface));border-color:var(--green);color:color-mix(in srgb,var(--green) 70%,var(--text));font-weight:600;animation:none}
 @keyframes blink{50%{box-shadow:0 0 0 6px var(--color-primary-subtle);filter:brightness(1.12)}}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin:14px 4px 0;color:var(--muted);font-size:13px;align-items:center}
 .legend .box{width:20px;height:20px;border-width:2px;cursor:default}.legend .box svg{width:14px;height:14px}

@@ -88,7 +88,7 @@
     var ds = window.kvViewDs; if (!ds) return;
     document.querySelectorAll('#list .item').forEach(function (row) {
       var it = items.find(function (x) { return x.id === row.dataset.id; }); if (!it) return;
-      var c = row.querySelector('.ttl .cat.tk'); if (c) { var t = kvTypeOn(it, ds); c.className = 'cat tk ' + t; c.textContent = t === 'k' ? 'קבוע' : 'מזדמן'; c.title = 'לאותו יום בלבד – לחיצה מחליפה'; }
+      var c = row.querySelector('.ttl .cat.tk'); if (c) { var t = kvTypeOn(it, ds); c.className = 'cat tk ' + t; c.textContent = t === 'k' ? 'קבוע' : 'מזדמן'; c.title = 'לאותו יום – מחליפים בכרטיס הקניין'; }
       row.classList.toggle('v7off', !activeOn(it, ds) || (it.created && it.created > ds));
     });
   }
@@ -104,7 +104,6 @@
     var row = e.target.closest('#list .item'); if (!row) return;
     var it = items.find(function (x) { return x.id === row.dataset.id; }); if (!it) return;
     if (e.target.closest('.box')) { e.stopPropagation(); e.preventDefault(); kvSetMark(ds, it.id, ((kvGetMark(ds, it.id) || 0) + 1) % 4); drawDay(); return; }
-    if (e.target.closest('[data-tk]')) { e.stopPropagation(); e.preventDefault(); var t = kvTypeOn(it, ds) === 'k' ? 'm' : 'k'; kvSetTypeOn(ds, it.id, t); drawDay(); toast(it.title + ' – ' + kvHebLabel(fromIso(ds)) + ': ' + (t === 'k' ? 'קבוע' : 'מזדמן')); return; }
     if (e.target.closest('.sum')) { e.stopPropagation(); e.preventDefault(); window._sumDate = ds; openSummary(it); return; }
     if (e.target.closest('button.open')) { e.stopPropagation();   /* 0.9.6: רק הכפתור – שורה פתוחה (תפילה) גם היא בעלת class="open", והלחיצה על תוספת סגרה את התפילה */ e.preventDefault(); openPast(it, ds); return; }
     if (e.target.closest('.nxl')) { e.stopPropagation(); e.preventDefault(); return; }
